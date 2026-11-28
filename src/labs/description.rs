@@ -8,7 +8,6 @@ impl Feature {
     /// its translated row.
     pub const fn description(self) -> &'static str {
         match self {
-            Self::Meetings => "Record calls and keep a written copy (its own pane)",
             Self::VoiceFilter => {
                 "A Hex Microphone other apps can pick, with live voice filters (its own pane)"
             }
@@ -66,6 +65,9 @@ impl Feature {
             }
             Self::CleanupTagger => {
                 "Remove ums, repeated words, false starts, and things you correct out loud from English dictations with Hex's own small model, downloaded once (26 MB) and run on this Mac; it only removes words, and keeps names, numbers, negations, and vocabulary terms (macOS)"
+            }
+            Self::CleanupTaggerV2 => {
+                "Clean up English dictations with the next cleanup tagger, in place of Clean up what I say: it removes ums, restarts, and spoken corrections and writes spoken numbers, amounts, times, units, emails, links, and code as text; it reads its model from the cleanup-v2 folder in Hex's models folder, downloads nothing, and never adds a word (macOS, developer builds)"
             }
             Self::ModelSwitchShortcut => {
                 "One shortcut that swaps dictation to another model and language (model_switch_other), and back"
@@ -245,6 +247,9 @@ impl Feature {
             }
             Self::AnnotateAgentInstall => {
                 "Adds an Agents section to the Annotate pane: one checked row per coding agent writes the hex-annotate skill into its own skills folder, a row copies the npx skills add command, and on macOS the Command-line tool row links hex onto PATH (/opt/homebrew/bin, /usr/local/bin, else ~/.local/bin) without replacing a hex another program owns"
+            }
+            Self::AnnotateShortcutPastes => {
+                "While a finished capture's capsule shows Paste (no suggestion, no sessions, or OpenCode not running) and no list is open, the Annotate shortcut pastes the capture into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)"
             }
             Self::Signature => {
                 "Each normal dictation pastes with your signature on its own line at the end, and Paste Last and History keep the same text; not added to raw, printed, or API output"

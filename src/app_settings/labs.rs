@@ -159,6 +159,10 @@ pub struct LabsSettings {
     /// this Mac's CPU, and a guard admits them. It only removes words (macOS,
     /// Labs › Clean up what I say).
     pub cleanup_tagger: bool,
+    /// The next cleanup tagger runs in place of `cleanup_tagger`: it also
+    /// writes spoken numbers, emails, and links as text, from a model folder
+    /// on this Mac (macOS developer builds, Labs › Clean up what I say v2).
+    pub cleanup_tagger_v2: bool,
     /// `second_dictation_hotkey` dictates like the dictation shortcut (issue 627).
     pub second_dictation_shortcut: bool,
     /// Up to four more dictation shortcuts, each with its own activation
@@ -320,6 +324,10 @@ pub struct LabsSettings {
     /// coding agents' own folders and, on macOS, links `hex` onto PATH
     /// (Labs › Install agent skill from Annotate).
     pub annotate_agent_install: bool,
+    /// Pressing the Annotate shortcut while a finished capsule shows Paste,
+    /// with no list open, pastes as clicking Paste does (macOS; Labs ›
+    /// Shortcut pastes a capture).
+    pub annotate_shortcut_pastes: bool,
     /// The local API's `process=global` returns transcripts after Global
     /// mode's output processing.
     pub api_processing: bool,
@@ -540,6 +548,7 @@ impl Default for LabsSettings {
             clean_up_with_apple_intelligence: false,
             neutral_voice: false,
             cleanup_tagger: false,
+            cleanup_tagger_v2: false,
             second_dictation_shortcut: false,
             more_dictation_shortcuts: false,
             terminal_paste_shortcut: false,
@@ -587,6 +596,7 @@ impl Default for LabsSettings {
             vocabulary_menu: false,
             annotate_agent_tools: false,
             annotate_agent_install: false,
+            annotate_shortcut_pastes: false,
             api_processing: false,
             api_timestamps: false,
             speakers_only: false,

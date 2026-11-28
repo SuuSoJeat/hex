@@ -482,6 +482,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: remove ums, repeated words, false starts, and spoken self-corrections from English dictations with a small model on this Mac that only removes words; turning it on downloads the 26 MB model at the next dictation (macOS)",
     ),
     key(
+        "labs.cleanup_tagger_v2",
+        Kind::Bool,
+        "Labs: clean up English dictations with the next cleanup tagger in place of labs.cleanup_tagger; it also writes spoken numbers, emails, and links as text, and reads its model from the cleanup-v2 folder in Hex's models folder (macOS, developer builds)",
+    ),
+    key(
         "labs.second_dictation_shortcut",
         Kind::Bool,
         "Labs: second_dictation_hotkey dictates like the dictation shortcut",
@@ -688,6 +693,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.annotate_agent_install",
         Kind::Bool,
         "Labs: Annotate gains an Agents section that writes the hex-annotate skill into Claude Code, Codex, OpenCode, or Pi, copies the npx skills add command, and on macOS links hex onto PATH without replacing another program's hex (macOS, Linux, Windows)",
+    ),
+    key(
+        "labs.annotate_shortcut_pastes",
+        Kind::Bool,
+        "Labs: pressing the Annotate shortcut while a finished capture's capsule shows Paste, with no list open, pastes it into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)",
     ),
     key(
         "labs.gnome_clipboard_restore",
@@ -901,7 +911,7 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "meetings.enabled",
         Kind::Bool,
-        "Labs: Meetings (beta), call detection, recording, and transcripts",
+        "Meetings: call detection, recording, and transcripts",
     ),
     optional(
         "meetings.output_folder",
