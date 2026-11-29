@@ -62,14 +62,14 @@ transcribe-cpp-sys = { git = "https://github.com/anomalyco/transcribe.cpp", rev 
 # parley_engine, wgpu-hal, naga and AccessKit crates. Patch winit
 # and sctk-adwaita together: Rune's winit calls the vendored frame's
 # `AdwaitaFrame::content_corner_radius`. Bump the rev with the rune pin above.
-winit = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-parley_engine = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-naga = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
+winit = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+parley_engine = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+naga = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
@@ -170,16 +170,16 @@ rmcp = { version = "3.5.1", default-features = false, features = ["server", "mac
 tokio = { version = "1.53.1", features = ["rt", "io-std"] }
 anyhow = "1.0.104"
 # The capture capsule's motion-lint trace.
-rune-motion = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
+rune-motion = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
 scrawl-capture = { path = "crates/capture", default-features = false, features = ["screen", "helper"] }
 pollster = "1.0.1"
 # Screenshot PNGs and the screenshot editor's export.
 png = "0.18"
 # The local API's `/profile/vitals`; it reports nothing off macOS.
-procwatch = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-rune = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217", features = ["native-file-dialog", "macos-background-cursor"] }
-rune-kit = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
-rune-theme-opencode = { git = "https://github.com/anomalyco/rune.git", rev = "7e4730f0559b16639bad57ebc3eb5d2bf8b58217" }
+procwatch = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+rune = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276", features = ["native-file-dialog", "macos-background-cursor"] }
+rune-kit = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune.git", rev = "dacf5d89ba56939c5ff2565c7e6a2983f7f7e276" }
 # The welcome hero's own GPU pass (`rune_ui::hero`); Rune's version.
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
 
