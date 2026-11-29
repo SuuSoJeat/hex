@@ -23,6 +23,7 @@ mod history;
 mod hud_height;
 mod hungarian;
 mod labs;
+mod last_session;
 mod meeting_audio_source;
 mod meeting_mute;
 mod meetings;
@@ -414,6 +415,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(confirm_cancel::TRANSLATIONS)
         .chain(middle_mouse::TRANSLATIONS)
         .chain(shortcut_paste::TRANSLATIONS)
+        .chain(last_session::TRANSLATIONS)
         .chain(speaker_names::TRANSLATIONS)
         .chain(style::TRANSLATIONS)
         .chain(signature::TRANSLATIONS)
@@ -923,7 +925,7 @@ mod tests {
     /// Each Labs card translates its feature's title and line, and each
     /// group header its title (`labs::Feature::title`, `summary`,
     /// `labs::Group::title`), which are not literals at the
-    /// call. Playground keeps its English name.
+    /// call.
     #[test]
     fn every_lab_card_string_has_every_language() {
         use crate::labs::Feature;
@@ -931,8 +933,7 @@ mod tests {
         let strings = Feature::ALL
             .into_iter()
             .flat_map(|feature| [feature.title(), feature.summary()])
-            .chain(crate::labs::Group::ALL.map(crate::labs::Group::title))
-            .filter(|english| *english != "Playground");
+            .chain(crate::labs::Group::ALL.map(crate::labs::Group::title));
         for english in strings {
             assert_every_language(&table, english);
         }

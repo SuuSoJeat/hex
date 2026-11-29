@@ -3,7 +3,7 @@
 //! every lab as a card under its group's collapsible header, and Turned on
 //! what's on. Each card shows its description and switch, and while on any
 //! settings the lab has of its own. A feature with its own pane (Voice Filter,
-//! Playground, Modes editor) joins the main sidebar while on and is hidden
+//! Modes editor) joins the main sidebar while on and is hidden
 //! while off.
 
 mod clipboard_phrase;
@@ -61,7 +61,7 @@ pub(super) fn order(ui: &Ui) -> Vec<Pane> {
     main_panes(ui)
 }
 
-/// A sidebar item that isn't a pane: Labs, or the playground. Its slot
+/// A sidebar item that isn't a pane (Labs). Its slot
 /// takes presses in the gaps around it too; assistive technology sees the
 /// item alone, selected while `on`. A focusable item joins the navigation
 /// list's arrows.
@@ -116,22 +116,6 @@ fn nav_row(
         .pb(NAV_ROW_GAP / 2.0)
         .on_press_tx(move |ui: &mut Ui, tx: &mut Tx| in_slot(ui, tx))
         .child(item.grow(1.0))
-}
-
-/// The Playground item while Labs › Playground is on (dev builds only): it
-/// opens it.
-pub(super) fn playground_nav(ui: &Ui, p: Paint) -> Option<El> {
-    (Feature::Playground.shipped() && ui.settings.labs.playground).then(|| {
-        nav_row(
-            p,
-            "nav-playground",
-            &SPARKLES,
-            "Playground",
-            false,
-            false,
-            |_: &mut Ui, tx: &mut Tx| tx.open_playground(),
-        )
-    })
 }
 
 /// The Labs item: opens the Labs page.
@@ -670,7 +654,6 @@ fn rows(ui: &Ui) -> Vec<Row> {
             ..voice_filter
         });
     }
-    rows.push(row(Feature::Playground, Some(&SPARKLES)));
     let live_text = row(Feature::LiveText, Some(&WAVE));
     rows.push(Row {
         note: live_text_note(ui),
@@ -814,6 +797,8 @@ fn rows(ui: &Ui) -> Vec<Row> {
             #[cfg(hex_capture)]
             if ui.platform.scrawl.is_some() {
                 rows.push(row(Feature::AnnotateShortcutPastes, Some(&KEYBOARD)));
+                // Hex's session tap hands the open suggestions their arrow keys.
+                rows.push(row(Feature::AnnotateArrowSuggestions, Some(&KEYBOARD)));
             }
         }
     }
@@ -852,12 +837,14 @@ fn rows(ui: &Ui) -> Vec<Row> {
     rows.push(row(Feature::SpokenFormatting, None));
     rows.push(row(Feature::SpokenSymbols, None));
     rows.push(row(Feature::FillerWords, None));
-    // Core ML runs the tagger, and only macOS builds link its bridge, so
+    // Core ML runs the v1 tagger, and only macOS builds link its bridge, so
     // Linux renders of macOS scenes leave it out.
     if caps.os == super::platform::Os::Macos && cfg!(target_os = "macos") {
         rows.push(row(Feature::CleanupTagger, Some(&SPARKLES)));
-        rows.push(row(Feature::CleanupTaggerV2, Some(&SPARKLES)));
     }
+    // Every OS runs the v2 tagger (Core ML on macOS, pure-Rust ONNX on Windows
+    // and Linux) in developer builds.
+    rows.push(row(Feature::CleanupTaggerV2, Some(&SPARKLES)));
     // Every OS writes each dictation in the chosen style after its
     // corrections and before its transformations.
     rows.push(row(Feature::DictationStyle, None));
@@ -975,6 +962,14 @@ fn rows(ui: &Ui) -> Vec<Row> {
         rows.push(row(Feature::CopyCaptureZip, Some(&FOLDER)));
         rows.push(row(Feature::AnnotateAgentTools, Some(&TERMINAL)));
         rows.push(row(Feature::AnnotateAgentInstall, Some(&TERMINAL)));
+        rows.push(row(
+            Feature::AnnotateLastSession,
+            Some(Pane::Annotate.icon()),
+        ));
+        rows.push(row(
+            Feature::AnnotateRepeatSend,
+            Some(Pane::Annotate.icon()),
+        ));
         let locked = crate::policy::Policy::current().locks(crate::policy::Lock::Annotate);
         rows.push(Row {
             lab: Lab::Annotate,
@@ -1051,7 +1046,6 @@ fn row_key(lab: Lab) -> &'static str {
     };
     match feature {
         Feature::VoiceFilter => "lab-voice-filter",
-        Feature::Playground => "lab-playground",
         Feature::LiveText => "lab-live-text",
         Feature::FasterLiveText => "lab-faster-live-text",
         Feature::FailureNotices => "lab-failure-notices",
@@ -1118,6 +1112,9 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::AnnotateAgentTools => "lab-annotate-agent-tools",
         Feature::AnnotateAgentInstall => "lab-annotate-agent-install",
         Feature::AnnotateShortcutPastes => "lab-annotate-shortcut-pastes",
+        Feature::AnnotateLastSession => "lab-annotate-last-session",
+        Feature::AnnotateRepeatSend => "lab-annotate-repeat-send",
+        Feature::AnnotateArrowSuggestions => "lab-annotate-arrow-suggestions",
         Feature::MeetingImport => "lab-meeting-import",
         Feature::TranscriptEdits => "lab-transcript-edits",
         Feature::OpenCodeInWsl => "lab-opencode-in-wsl",

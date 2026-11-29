@@ -2,7 +2,7 @@
 //! each behind its own switch, off by default. There is no master switch:
 //! Settings › Labs lists every feature as a card with a toggle, under its
 //! group's collapsible header (`Feature::group`). A feature
-//! with its own pane (Voice Filter, Playground, the Modes editor)
+//! with its own pane (Voice Filter, the Modes editor)
 //! joins the sidebar as a normal item while on and is hidden while off; a
 //! behaviour-only feature is just its toggle.
 //!
@@ -408,7 +408,6 @@ pub fn log_launch() {
         live_typing = live_typing(),
         live_chapters = live_chapters(),
         typed_text = typed_text(),
-        playground = playground(),
         screen_vocabulary = screen_vocabulary(),
         learn_from_corrections = learn_from_corrections(),
         cursor_context = cursor_context(),
@@ -536,19 +535,17 @@ mod tests {
 
     #[test]
     fn the_developer_tools_are_dev_only() {
-        for feature in [
-            Feature::Playground,
-            Feature::VoiceFilter,
-            Feature::PasteLastPicker,
-        ] {
+        for feature in [Feature::VoiceFilter, Feature::PasteLastPicker] {
             assert_eq!(feature.audience(), Audience::Dev, "{}", feature.name());
             assert!(resolve(feature.name(), |f| f.audience().reaches(false)).is_err());
         }
         let labs = LabsSettings {
-            playground: true,
+            paste_last_picker: true,
             ..LabsSettings::default()
         };
-        assert!(!encode_where(&labs, |f| f.audience().reaches(false)).is_on(Feature::Playground));
+        assert!(
+            !encode_where(&labs, |f| f.audience().reaches(false)).is_on(Feature::PasteLastPicker)
+        );
     }
 
     /// Stands in for a Dev feature in a stable build.
@@ -616,15 +613,16 @@ mod tests {
     }
 
     #[test]
-    fn the_cleanup_tagger_v2_is_a_macos_dev_output_lab_off_by_default() {
+    fn the_cleanup_tagger_v2_is_a_dev_output_lab_off_by_default() {
         let feature = Feature::CleanupTaggerV2;
         assert_eq!(feature.name(), "clean-up-what-i-say-v2");
         assert_eq!(feature.settings_key(), "labs.cleanup_tagger_v2");
         assert_eq!(feature.group(), Group::Output);
         assert_eq!(feature.audience(), Audience::Dev);
-        assert_eq!(feature.oses(), &[Os::Macos]);
+        assert_eq!(feature.oses(), &[Os::Macos, Os::Windows, Os::Linux]);
         assert_eq!(feature.added(), 20261127);
         assert!(!feature.on(&AppSettings::default()));
+        assert!(feature.on_this_os());
         assert!(resolve(feature.name(), |f| f.audience().reaches(false)).is_err());
         assert_eq!(Feature::from_name("clean-up-what-i-say-v2"), Some(feature));
     }
