@@ -697,6 +697,9 @@ fn run_output_worker(
         }
         ready.extend(ordered.push(job));
         for job in ready {
+            // One arrival can unblock multiple pastes. Cancel a Return
+            // scheduled by an earlier output before running the next one.
+            pending.cancel(history.as_ref());
             let event = match job {
                 OutputJob::PreparePaste | OutputJob::Skipped { .. } => continue,
                 #[cfg(hex_capture)]

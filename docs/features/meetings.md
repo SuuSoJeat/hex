@@ -3015,9 +3015,10 @@ Calibration (pure) -> the user's own tile against the user's own microphone
 │   timing and duration estimates
 ├── Fewer than 5 sustained marks -> unproven, with an assumed 0.5 s onset
 │   and 1.5 s release tail
-├── Speech accounts for at least 80% of the marked time across at least
-│   3 sustained marks -> healthy, with the lag and tail measured when enough
-│   samples exist. Fewer than 3 matches with sufficient coverage stay unproven
+├── Speech and its bounded release tails cover at least 80% of the marked
+│   time across at least 3 sustained marks -> healthy, with the lag and tail
+│   measured when enough samples exist. Fewer than 3 matches with sufficient
+│   coverage stay unproven
 └── Less than 80% coverage, or a tile that never lights near sustained
     speech despite repeated evidence -> unhealthy; suppress automatic names
 Resolver (pure) -> (remote words' times, evidence, calibration, strictness)

@@ -83,8 +83,8 @@ const UNSEEN_TURNS: usize = 8;
 /// ([`local_floor`](super::floor::local_floor)) and when the user's
 /// microphone heard speech, both on the recording's clock.
 ///
-/// Only turns, marks held for at least [`SHORTEST_TURN_MS`], are judged,
-/// and they are weighed by how long they lasted: a tile is healthy when
+/// `microphone_speech` is ordered by start time. Marks held for at least
+/// [`SHORTEST_TURN_MS`] are weighted by duration. A tile is healthy when
 /// the microphone accounts for four fifths of the time it was lit for
 /// turns, across at least [`ENOUGH_MATCHES`] of them. So a few early
 /// flickers never outweigh minutes of speech the tile followed, while
@@ -120,11 +120,12 @@ pub fn calibrate(local_floor: &[Interval], microphone_speech: &[Interval]) -> Ca
     for lit in turns {
         let length = lit.end_ms() - lit.start_ms();
         lit_ms += length;
-        if !spoke_near(lit) {
+        let covered = explained_duration(lit, microphone_speech);
+        if covered == 0 {
             continue;
         }
         explained += 1;
-        explained_ms += length;
+        explained_ms += covered;
         // The speech under way when the mark came on set it off.
         let started = microphone_speech
             .iter()
@@ -160,6 +161,28 @@ pub fn calibrate(local_floor: &[Interval], microphone_speech: &[Interval]) -> Ca
         // A long tail: one cut short by the next speaker reads short.
         release_tail_ms: ranked(&mut tails, 4, 5).unwrap_or(assumed.release_tail_ms),
     })
+}
+
+/// The union of speech and plausible release tails inside this mark.
+fn explained_duration(mark: &Interval, speech: &[Interval]) -> u64 {
+    let mut covered_until = mark.start_ms();
+    let mut covered = 0;
+    for turn in speech
+        .iter()
+        .take_while(|turn| turn.start_ms() < mark.end_ms())
+    {
+        if turn.end_ms().saturating_add(LONGEST_LAG_MS) < mark.start_ms() {
+            continue;
+        }
+        let start = turn.start_ms().max(covered_until);
+        let end = turn
+            .end_ms()
+            .saturating_add(LONGEST_TAIL_MS)
+            .min(mark.end_ms());
+        covered += end.saturating_sub(start);
+        covered_until = covered_until.max(end);
+    }
+    covered
 }
 
 /// The sample `numerator / denominator` of the way up, once there are
@@ -378,6 +401,15 @@ mod tests {
             calibrate(&floor, &long_turns(0, 8, 30_000, 8_000)),
             Calibration::Unhealthy
         );
+    }
+
+    #[test]
+    fn short_utterances_do_not_explain_long_speaking_marks() {
+        let starts = [0, 140_000, 280_000];
+        let spoken = flickers(&starts, 1_000);
+        let mut floor = flickers(&starts, 120_000);
+        floor.extend(flickers(&[410_000, 430_000], 10_000));
+        assert_eq!(calibrate(&floor, &spoken), Calibration::Unhealthy);
     }
 
     #[test]
