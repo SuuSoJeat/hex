@@ -3008,6 +3008,8 @@ The X11 grab and the hooks' suppression have no automated end-to-end check.
 ```ts
 Record -> Release -> Transcribing/processing/paste -> Finished // dictate.feedback
   HUD + tones distinguish capture from pending work          // never take focus
+  macOS shortcut press -> HUD shows before capture waits for microphone samples
+     -> A refused start dismisses the HUD
   HUD on its edge -> past any meeting capsule or Annotate surface there, 8 pt clear
      (overlay dock, ranks last; in the bar or notch it comes out under the bar
       first; beside the pointer it is on no edge) // capture.md#overlay-dock
@@ -3576,14 +3578,13 @@ Dot scope                                    // dot_scope
 │   ├── Auto level off -> Fixed RMS window, −40 to −10 dB
 │   └── Warm pearl; history travels out from the centre; phosphor tail 0.6 s
 ├── Locked / hands-free -> Same as recording; the HUD draws no lock
-├── Transcribing / Processing -> Processing look, at least 200 ms so a fast
-│   transcription still shows it (PROCESSING_MIN_DURATION):
+├── Transcribing / Processing -> Processing look until the job finishes:
 │   ├── Flow (default) -> The braid keeps turning; bands of light travel right
 │   ├── Pulse -> Rings swell in at the middle and travel out
 │   └── Sweep -> Braid irons flat; a cool beam sweeps 76 pt (round 1)
-├── Completed -> Every look clears from the middle out (0.3 s; Sweep's
-│   beam fades where it was and its dark field shows only the two fronts);
-│   100 ms in, the HUD (or island) collapses, so the two end together
+├── Completed -> The wipe starts as the job finishes and clears from the
+│   middle out over 0.3 s. Sweep's beam fades in place. The HUD or island
+│   begins to collapse 100 ms into the wipe, so the two end together
 ├── Failed -> Coral for 0.6 s, then fades
 ├── Cancelled / discarded -> Fades at once
 ├── Reduce Motion -> A still braid; opacity fades only

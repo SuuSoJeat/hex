@@ -551,6 +551,12 @@ stays loaded, and is freed on a memory warning. Cleanup gets 150 ms; a
 timeout, an error, or a result with no words left keeps the transcript as
 heard.
 
+Debug builds also offer **Clean up what I say v2** in Labs when the v2
+model is installed. Off by default, it runs in the containing app. The v2.2
+decoder preserves spoken a.m. and p.m., removes repeated function-word
+stutters, and restores high-confidence sentence endings inside long run-ons.
+`CleanupV2Tests` checks the decoder against shared desktop fixtures.
+
 ## Custom vocabulary (Settings › Dictation › Custom vocabulary)
 
 Off by default.
@@ -1002,10 +1008,13 @@ app, a warm session and the Action Button each kept 59.8 s.
   or suspend the context, mute or stop the track by hand), and each recording
   is kept there as `capture-debug.wav`. What iOS sends a capture for a
   notification on a phone, with the ringer on and on silent, is unverified.
-- Phone/FaceTime/Siri audio interruptions finalize captures `>= 300 ms` so
-  spoken words are not lost, cancel shorter taps cleanly out of `Listening`,
-  and resume warm keepalive when iOS signals `.shouldResume`. Hex's own
-  recording (the app, a warm session's keepalive and captures) is
+- Phone, FaceTime, and Siri interruptions finish captures of at least 300 ms
+  and cancel shorter captures or a recorder that is still opening. The warm
+  timer keeps counting while keepalive is suspended. If time remains, Hex
+  restarts keepalive when iOS permits resuming or Hex is active. Losing only
+  an audio output, such as disconnecting AirPods during a built-in microphone
+  recording, leaves the capture running. `DictationControllerTests` covers
+  these paths with simulated audio events. Hex's own recording (the app, a warm session's keepalive and captures) is
   `playAndRecord` with `mixWithOthers` and A2DP output, never `duckOthers`,
   so it doesn't interrupt another app's video or music, and ending a session
   deactivates with `notifyOthersOnDeactivation`. It sets no preferred sample
