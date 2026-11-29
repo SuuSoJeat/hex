@@ -1105,7 +1105,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
         var leading: [(KeyKind, CGFloat, String)] = [
             layer == .letters
                 ? (.layerSwitch(.numbers), switchW, "123")
-                : (.layerSwitch(.letters), switchW, "ABC"),
+                : (.layerSwitch(.letters), switchW, language.lettersKeyLabel),
         ]
         if showsGlobe {
             leading.append((.globe, functionW, "globe"))
@@ -1162,7 +1162,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
             let returnStart = left + returnColumn * pitch
             let kColumn = returnStart - pitch
             let leadColumn = m.bottomRowLeadColumn ?? 1
-            var lead: [(KeyKind, String)] = [leading[0].0 == .layerSwitch(.numbers) ? (.layerSwitch(.numbers), "123") : (.layerSwitch(.letters), "ABC")]
+            var lead: [(KeyKind, String)] = [(leading[0].0, leading[0].2)]
             if showsGlobe { lead.append((.globe, "globe")) }
             if showsEmoji { lead.append((.emoji, "emoji")) }
             if placement == .leftOfSpace { lead.append((.hex, "hex")) }
@@ -1196,7 +1196,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
             // Docked on an iPad, Apple's hide-keyboard key ends the row: one letter wide, after return.
             let dismissW = m.pad?.isDocked == true ? referenceW : 0
             let returnEnd = dismissW > 0 ? right - dismissW - m.gap : right
-            var block: [(KeyKind, String)] = [leading[0].0 == .layerSwitch(.numbers) ? (.layerSwitch(.numbers), "123") : (.layerSwitch(.letters), "ABC")]
+            var block: [(KeyKind, String)] = [(leading[0].0, leading[0].2)]
             if showsGlobe { block.append((.globe, "globe")) }
             // Beside the globe, the emoji key takes x's column, where Apple's dictation key is.
             let emojiInColumn = showsEmoji && showsGlobe
@@ -1405,7 +1405,8 @@ extension KeyboardLayout {
         // extras, Hex (when it sits in the row) and return on the right.
         var x = left
         let switchKind: KeyKind = layer == .letters ? .layerSwitch(.numbers) : .layerSwitch(.letters)
-        let switchLabel = layer == .letters ? "123" : (letters == .khmer ? "ក" : "ABC")
+        let lettersLabel = letters == .khmer ? "ក" : language.lettersKeyLabel
+        let switchLabel = layer == .letters ? "123" : lettersLabel
         let spaceLabel = letters == .khmer ? "ខ្មែរ" : "space"
         add(switchKind, row: footerRow, x: x, w: G.layerSwitchWidth, label: switchLabel, rightHalf: false)
         x += G.layerSwitchWidth + G.gap

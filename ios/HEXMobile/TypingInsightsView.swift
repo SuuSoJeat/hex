@@ -52,7 +52,7 @@ struct TypingInsightsView: View {
     private var insights: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(summary)
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(HexTheme.textMuted)
 
             if !dictationFixes.isEmpty {
@@ -61,11 +61,11 @@ struct TypingInsightsView: View {
                         Toggle(isOn: isApplied(fix)) {
                             HStack {
                                 Text("\(fix.heard) → \(fix.meant)")
-                                    .font(.system(size: 13))
+                                    .font(.subheadline)
                                     .foregroundStyle(HexTheme.textBase)
                                 Spacer()
                                 Text("\(fix.count)×")
-                                    .font(.system(size: 12))
+                                    .font(.footnote)
                                     .foregroundStyle(HexTheme.textMuted)
                             }
                         }
@@ -101,7 +101,7 @@ struct TypingInsightsView: View {
                 confirmingDelete = true
             } label: {
                 Text("Delete what Hex learned")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.subheadline.weight(.medium))
             }
             .disabled(snapshot.isEmpty && disabledFixes.isEmpty)
             .confirmationDialog("Delete what Hex learned?", isPresented: $confirmingDelete) {
@@ -218,7 +218,7 @@ struct TypingInsightsView: View {
     private func section<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(HexTheme.textMuted)
             content()
         }
@@ -227,11 +227,11 @@ struct TypingInsightsView: View {
     private func row(_ title: String, detail: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(HexTheme.textBase)
             Spacer()
             Text(detail)
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(HexTheme.textMuted)
         }
     }

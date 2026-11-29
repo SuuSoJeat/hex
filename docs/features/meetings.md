@@ -1913,34 +1913,30 @@ Capture sources (meeting/capture.rs)                // meetings.capture
        default when it was created; the source remembers that UID
        // not verified on a live device: no mid-call output change was
        // observed with the tap open
-    -> every 2 s it re-reads the default output's UID; a baseline that could
-       not be read adopts the first one that can, rather than never checking
-       -> a different, readable UID -> reopen with the from/to in its error,
-          which rebuilds the tap and its aggregate (a failed read never reopens)
-    -> a system track that carried sound then delivers only exact zeros for
-       15 s -> reopen, logged once by the supervisor with the reason; the
-       reopened stream starts unarmed, so it takes new sound plus another
-       15 s of zeros to fire again
-       // checks: a_system_source_reopens_only_for_a_different_readable_output,
-       // system_silence_never_fires_before_the_track_carried_sound,
-       // system_silence_fires_after_fifteen_seconds_of_exact_zeros,
-       // an_audible_sample_restarts_the_system_zero_count,
-       // a_reopened_system_source_starts_unarmed, and
-       // only_the_system_sink_watches_digital_silence (meeting/capture.rs)
-    └── Tap not authorized + Screen Recording granted -> ScreenCaptureKit fallback
+    -> Core Audio reports output changes; notifications settle for 150 ms
+       before Hex swaps the tap in place
+    -> Idle output can go quiet indefinitely. When playback is active,
+       three seconds without buffers count as a stall
+    -> After 15 s of exact zeros following sound, refresh the tap if output
+       is active, at most once every 30 s
+    └── With Screen Recording permission, ScreenCaptureKit takes over when
+        the global tap cannot open or has three consecutive active failures
 
-A source fails (display sleep ends SCStream, device unplugged, the default
-output changed, tap stalls 3 s without a buffer, or the system track went
-digitally silent after carrying sound)
+A source fails (display sleep ends SCStream, a device is unplugged, or
+an active tap stalls)
   -> Only that source stops; the other keeps recording
   -> Retried every 0.5-5 s until it reopens or the meeting stops
   -> Resumes into the same track; silence fills the gap (>= 1 s) on the
      shared capture clock, recorded in the manifest as track `gaps`
   -> Rolling transcription restarts that source after the gap; the padded WAV
      keeps the final pass on the same timeline
-  -> The digital-silence check runs on every OS through the shared source
-     supervisor, so Linux's and Windows' system tracks get it too
+  -> Linux and Windows check for digital silence in the shared source supervisor
 ``````
+
+The tap watchdog and route-coalescing tests in
+[meeting/macos/tap_state.rs](../../src/meeting/macos/tap_state.rs) use simulated
+activity and time. The fallback test in [meeting/macos.rs](../../src/meeting/macos.rs)
+checks the three-failure threshold. A live output switch has yet to be verified.
 
 Starting a recording no longer opens the Settings window; failures still do.
 A failure shows "Meeting could not be recorded." above the recordings until
@@ -3015,12 +3011,16 @@ speakers.ndjson (meeting folder, owner-only, to the Trash with the folder)
 └── Times are ms from the start of the recording. A line this build cannot
     read is skipped and kept
 Calibration (pure) -> the user's own tile against the user's own microphone
-├── Fewer than 5 lit stretches -> unproven: names still worked out, on an
-│   assumed 0.5 s to come on and 1.5 s to go off
-├── 4 in 5 lit stretches have the user's speech under them -> healthy,
-│   with the middle lag and a long tail measured on this call
-└── Fewer, or 8 turns of 2 s with the tile never lit -> unhealthy: nobody
-    is named from what the reader saw
+├── Marks shorter than 1.5 s count as flickers. They are excluded from
+│   timing and duration estimates
+├── Fewer than 5 sustained marks -> unproven, with an assumed 0.5 s onset
+│   and 1.5 s release tail
+├── Speech and its bounded release tails cover at least 80% of the marked
+│   time across at least 3 sustained marks -> healthy, with the lag and tail
+│   measured when enough samples exist. Fewer than 3 matches with sufficient
+│   coverage stay unproven
+└── Less than 80% coverage, or a tile that never lights near sustained
+    speech despite repeated evidence -> unhealthy; suppress automatic names
 Resolver (pure) -> (remote words' times, evidence, calibration, strictness)
     -> spans of remote speech, each one person's or nobody's, with a reason
 ├── 1. A correction stands, whatever else is true
@@ -3108,7 +3108,10 @@ limit, as a test), `a_reply_under_a_lingering_mark_is_not_named_unless_read_as_s
 random calls: `with_no_evidence_nobody_is_named`,
 `taking_evidence_away_never_adds_a_name` (at the reader's pace of a look
 every half second), `an_unhealthy_calibration_names_nobody`,
-`a_correction_always_wins`. The call app in them is a port of the
+`a_correction_always_wins`. The calibration tests in
+[meeting/speakers/calibrate.rs](../../src/meeting/speakers/calibrate.rs) check
+short unmatched flickers, sustained matches, and a tile that follows someone
+else. The call app in the resolver tests is a port of the
 simulation's model, not a real one. File handling:
 `the_file_is_readable_by_its_owner_only_before_and_after_a_correction`,
 `a_line_cut_short_by_a_crash_spoils_only_itself`,
