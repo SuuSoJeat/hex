@@ -523,6 +523,9 @@ final class KeyboardViewController: UIInputViewController {
             dictationEdits.observe(.init(before: before + sent.typed, after: "", hasText: true), fromKeys: true)
             dictationEdits.observe(.init(before: "", after: "", hasText: false), fromKeys: false)
         }
+        if !sent.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            bridge.recordSuccessfulDictation()
+        }
         fullKeyboard?.hideUndo()
         localDictation.releaseSend(sent: true)
     }
@@ -1112,6 +1115,9 @@ final class KeyboardViewController: UIInputViewController {
         )
         observeDictationEdits(fromKeys: true)
         bridge.lastInsertedResultID = resultID
+        if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            bridge.recordSuccessfulDictation()
+        }
         showTranslationNote(translationFailure)
     }
 
