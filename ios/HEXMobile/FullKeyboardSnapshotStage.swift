@@ -297,7 +297,7 @@ struct FullKeyboardSnapshotStage: View {
         return VStack(spacing: 0) {
             Spacer()
             Text(landed ?? draft)
-                .font(.system(size: 15))
+                .font(.body)
                 .foregroundStyle(ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
