@@ -780,6 +780,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // macOS's status item offers Pause Hex while its keyboard
             // listener stays up.
             rows.push(row(Feature::PauseMenu, None));
+            // macOS's status item offers Start Dictation through the
+            // listener's own toggle.
+            rows.push(row(Feature::DictationMenu, None));
             // macOS's app menu Quit Hex closes the window instead.
             // macOS's HUD reads the screen's notch from NSScreen.
             rows.push(row(Feature::NotchIndicator, Some(&WAVE)));
@@ -874,6 +877,17 @@ fn rows(ui: &Ui) -> Vec<Row> {
                 locked: !ui.platform.notes.is_available() && !neutral.on,
                 note: super::platform_settings::clean_up_note(ui.platform.notes),
                 ..neutral
+            },
+        });
+        // The same local model again, restructuring a chosen mode's
+        // dictations into a prompt for a coding agent.
+        let prompt = row(Feature::PromptRewrite, Some(&SPARKLES));
+        rows.push(match Feature::PromptRewrite.managed() {
+            Some(_) => prompt,
+            None => Row {
+                locked: !ui.platform.notes.is_available() && !prompt.on,
+                note: super::platform_settings::clean_up_note(ui.platform.notes),
+                ..prompt
             },
         });
     }
@@ -1072,6 +1086,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::FillerWords => "lab-filler-words",
         Feature::CleanUpWithAppleIntelligence => "lab-clean-up",
         Feature::NeutralVoice => "lab-neutral-voice",
+        Feature::PromptRewrite => "lab-prompt-rewrite",
         Feature::CleanupTagger => "lab-clean-up-what-i-say",
         Feature::CleanupTaggerV2 => "lab-clean-up-what-i-say-v2",
         Feature::SecondDictationShortcut => "lab-second-dictation-shortcut",
@@ -1151,6 +1166,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::MeetingSpeakerNames => "lab-meeting-speaker-names",
         Feature::ScreenshotAutoClose => "lab-screenshot-auto-close",
         Feature::HideMeetingMenuBarTimer => "lab-hide-meeting-menu-bar-timer",
+        Feature::DictationMenu => "lab-dictation-menu",
     }
 }
 

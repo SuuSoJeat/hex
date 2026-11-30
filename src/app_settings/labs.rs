@@ -153,6 +153,10 @@ pub struct LabsSettings {
     /// wording on this Mac instead of the OpenCode rewrite and the cleanup
     /// (macOS).
     pub neutral_voice: bool,
+    /// A dictation in a mode that opts in is restructured into a short prompt
+    /// for a coding agent on this Mac instead of the OpenCode rewrite and the
+    /// cleanup (macOS).
+    pub prompt_rewrite: bool,
     /// Ums, repeated words, false starts, and spoken corrections leave an
     /// English dictation: Hex's own tagger proposes the words to remove, on
     /// this Mac's CPU, and a guard admits them. It only removes words (macOS,
@@ -373,6 +377,9 @@ pub struct LabsSettings {
     /// The menu bar offers Pause Hex, which makes every capture shortcut
     /// inert until Resume (macOS).
     pub pause_menu: bool,
+    /// The menu bar offers Start Dictation (Stop Dictation while one
+    /// records), as the shortcut would (macOS; Labs › Dictate from menu bar).
+    pub dictation_menu: bool,
     /// A spoken trigger phrase inside a dictation hands the mode's OpenCode
     /// model a one-off instruction for that dictation.
     pub voice_prompt: bool,
@@ -565,6 +572,7 @@ impl Default for LabsSettings {
             filler_words: false,
             clean_up_with_apple_intelligence: false,
             neutral_voice: false,
+            prompt_rewrite: false,
             cleanup_tagger: false,
             cleanup_tagger_v2: false,
             second_dictation_shortcut: false,
@@ -627,6 +635,7 @@ impl Default for LabsSettings {
             calendar_menu: false,
             calendar_bulk_select: false,
             pause_menu: false,
+            dictation_menu: false,
             voice_prompt: false,
             voice_prompt_phrase: crate::dictation::voice_prompt::DEFAULT_PHRASE.to_owned(),
             dictation_style: false,

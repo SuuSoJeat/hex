@@ -37,6 +37,7 @@ pub(super) fn entries(
             super::routing::FRENCH,
             super::meeting_audio_source::FRENCH,
             super::meeting_menu_bar_timer::FRENCH,
+            super::dictation_menu::FRENCH,
             super::meeting_mute::FRENCH,
             super::middle_mouse::FRENCH,
             super::shortcut_paste::FRENCH,
@@ -44,6 +45,7 @@ pub(super) fn entries(
             super::speaker_names::FRENCH,
             super::model_switch::FRENCH,
             super::confirm_cancel::FRENCH,
+            super::chinese_output::FRENCH,
         ],
         Language::Portuguese => &[
             PORTUGUESE,
@@ -59,6 +61,7 @@ pub(super) fn entries(
             super::routing::PORTUGUESE,
             super::meeting_audio_source::PORTUGUESE,
             super::meeting_menu_bar_timer::PORTUGUESE,
+            super::dictation_menu::PORTUGUESE,
             super::meeting_mute::PORTUGUESE,
             super::middle_mouse::PORTUGUESE,
             super::shortcut_paste::PORTUGUESE,
@@ -66,6 +69,7 @@ pub(super) fn entries(
             super::speaker_names::PORTUGUESE,
             super::model_switch::PORTUGUESE,
             super::confirm_cancel::PORTUGUESE,
+            super::chinese_output::PORTUGUESE,
         ],
         Language::Russian => &[
             RUSSIAN,
@@ -81,6 +85,7 @@ pub(super) fn entries(
             super::routing::RUSSIAN,
             super::meeting_audio_source::RUSSIAN,
             super::meeting_menu_bar_timer::RUSSIAN,
+            super::dictation_menu::RUSSIAN,
             super::meeting_mute::RUSSIAN,
             super::middle_mouse::RUSSIAN,
             super::shortcut_paste::RUSSIAN,
@@ -88,6 +93,7 @@ pub(super) fn entries(
             super::speaker_names::RUSSIAN,
             super::model_switch::RUSSIAN,
             super::confirm_cancel::RUSSIAN,
+            super::chinese_output::RUSSIAN,
         ],
         Language::Hungarian => &[
             HUNGARIAN,
@@ -103,6 +109,7 @@ pub(super) fn entries(
             super::routing::HUNGARIAN,
             super::meeting_audio_source::HUNGARIAN,
             super::meeting_menu_bar_timer::HUNGARIAN,
+            super::dictation_menu::HUNGARIAN,
             super::meeting_mute::HUNGARIAN,
             super::middle_mouse::HUNGARIAN,
             super::shortcut_paste::HUNGARIAN,
@@ -110,6 +117,7 @@ pub(super) fn entries(
             super::speaker_names::HUNGARIAN,
             super::model_switch::HUNGARIAN,
             super::confirm_cancel::HUNGARIAN,
+            super::chinese_output::HUNGARIAN,
         ],
         Language::Turkish => &[
             TURKISH,
@@ -125,6 +133,7 @@ pub(super) fn entries(
             super::routing::TURKISH,
             super::meeting_audio_source::TURKISH,
             super::meeting_menu_bar_timer::TURKISH,
+            super::dictation_menu::TURKISH,
             super::meeting_mute::TURKISH,
             super::middle_mouse::TURKISH,
             super::shortcut_paste::TURKISH,
@@ -132,6 +141,7 @@ pub(super) fn entries(
             super::speaker_names::TURKISH,
             super::model_switch::TURKISH,
             super::confirm_cancel::TURKISH,
+            super::chinese_output::TURKISH,
         ],
     };
 

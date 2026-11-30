@@ -604,8 +604,8 @@ was not compiled or run here (Linux check, Windows cross-clippy only).
 On macOS a raw capture never reaches the processing worker at all
 (`parakeet::run_inference_worker` queues only Paste, Copy only, and Print; the
 raw targets go straight to output), so it also skips Labs › Clean up what I
-say, Labs › Clean up with Apple Intelligence, and Labs › Neutral voice
-([labs.md](labs.md)); elsewhere those stages are macOS-only, so they never run
+say, Labs › Clean up with Apple Intelligence, Labs › Neutral voice, and
+Labs › Rewrite as a prompt ([labs.md](labs.md)); elsewhere those stages are macOS-only, so they never run
 on the shared pipeline either.
 
 ### Transform Typed Text (Labs, Linux)
@@ -770,6 +770,41 @@ what it was. A cancelled capture discards a late read. See [labs.md](labs.md)
 for the prompt wording, bounds, and checks. Not observed: a real Mac reading a
 real text field, or a rewritten word corrected by the text around the cursor.
 
+### Rewrite As A Prompt (Labs, macOS)
+
+While Labs › Rewrite as a prompt is on (`labs.prompt_rewrite`, off by
+default, issue 3144), the Modes editor's Processing section shows a Rewrite as
+a prompt switch for each mode (saved as the mode's `prompt_rewrite`, off for
+every existing mode). In a mode that opts in, each heard dictation is
+restructured on this Mac by Apple Intelligence into a short prompt for a coding
+agent: one line with the goal, then `Constraints:`, `Done when:`, and `Open
+questions:` lists, each only when something was said for it, in the
+dictation's language. A mode takes one on-device pass: turning this on turns
+that mode's Neutral voice off, and the other way round.
+
+```text
+Corrected transcript -> Clean up what I say (when on)
+  -> Labs > Rewrite as a prompt        // macOS, a mode that opts in
+     ├── Lab off, mode off, typed text, Neutral voice, a voice prompt
+     │   -> the pipeline as before
+     ├── Under 12 words, numbers alone, Apple Intelligence unavailable
+     │   -> the transcript as heard, nothing recorded
+     ├── Apple Intelligence, 6 s budget, temperature 0.2
+     │   -> guard: Neutral voice's checks (numbers, negations, links, paths,
+     │      code, quotes, shared content) with 120 characters of room for the
+     │      headings; a code block, or code, a path, or a link that was never
+     │      dictated, means the model answered instead of restructuring
+     ├── Refused, late, or failed -> the transcript, and History says why
+     └── Accepted -> pasted as written; Dictation style leaves its layout alone
+  -> instead of the Apple Intelligence cleanup and the mode's OpenCode rewrite
+  -> Transformations -> Paste
+```
+
+Checks: the guard and gate tests in `dictation/prompt_rewrite.rs`,
+`only_a_mode_that_asks_for_a_prompt_rewrite_carries_it` (processor), and
+`a_mode_keeps_its_prompt_rewrite_choice` (settings). Not observed: a real
+dictation through the running app with Apple Intelligence.
+
 ### OpenCode Rewrite Models
 
 A dictation's OpenCode rewrite or voice prompt with no chosen model walks Hex's
@@ -787,7 +822,7 @@ default answers. `live.ndjson` and History's processing observation record the
 rewrite model as `provider/id` in a `model` field, omitted when no model was
 named (OpenCode's own default answered, Hex's automatic choice failed before any
 model answered, or the on-device Apple Intelligence cleanup, Neutral voice
-pass, or cleanup tagger ran). The "dictation
+pass, Rewrite as a prompt pass, or cleanup tagger ran). The "dictation
 post-processing" and "voice prompt" completed and failed log lines name it too:
 `provider/id` for the named model that answered, or on failure the one the
 request asked for; `opencode default` when no model was named and OpenCode's
@@ -1141,6 +1176,30 @@ Menu bar > Copy Recent Dictation (under Paste Last Dictation)  // dictate.copy-r
 ```
 
 Details and checks in [labs.md](labs.md).
+
+### Dictate from menu bar (Labs, macOS)
+
+When the shortcut does not reach Hex (another app took the keys, a remote
+desktop or full-screen app swallowed them, or a hand is on the trackpad),
+there is still a mouse path. With Labs › Dictate from menu bar on
+(`labs.dictation_menu`, off by default, Shortcuts group, issue 3143):
+
+```ts
+Menu bar > Start Dictation (first action, under the meeting rows)  // dictate.menu
+├── Menu opens -> Row shown; titled Stop Dictation while a dictation records
+│   (the runtime's last published state, from the listener's event log)
+├── Click -> The listener's own toggle, as `hex dictation toggle`: a start
+│   records into the app in front (the status menu never activates Hex),
+│   with the same sounds, HUD, and processing; the shortcut can finish it
+├── Hex waiting for setup, or the listener stopped -> Row dimmed
+└── Toggle off -> Row hidden, nothing read, the menu is as before
+```
+
+Checks: `the_dictation_row_reads_start_or_stop` and
+`the_menu_reads_upcoming_then_meetings_then_actions_then_the_app`
+(`macos_rune/status_item.rs`, macOS only), and
+`the_dictation_menu_is_a_macos_shortcuts_lab_off_by_default` (`labs.rs`).
+Proof limits: the native menu was not opened on a Mac.
 
 ### Return to app (Labs, macOS)
 
@@ -2126,6 +2185,10 @@ Model advertises streaming, GPU device             // dictate.streaming
   ├── auto, yue, ko: no SenseVoice; mt: Parakeet v3 only (Whisper fails Maltese)
   ├── en: Underdog Bark 3.0 Pro and Clean (Parakeet v3 fine-tunes; Clean
   │   drops filler words) follow without a badge
+  ├── zh: Qwen3-ASR 0.6B Recommended, SenseVoice Small Fastest, and Qwen3-ASR
+  │   1.7B Most accurate (2.2 GB, 7.14% CER on FLEURS Mandarin test; both
+  │   Qwen3-ASR models omit a forced Chinese language tag when Chinese is
+  │   selected so Mandarin-English code-switching keeps English tokens intact)
   ├── ar: QwenCleo-ASR 1.7B (Qwen3-ASR 1.7B fine-tune for Egyptian Arabic and
   │   Arabic/English code-switching; Arabic only, 2.2 GB; its 19.85% WER is
   │   the author's own test) follows without a badge
@@ -2782,7 +2845,15 @@ half-width `, ? ! ; :` (or a sentence-ending `.`) after a Han character
 becomes full-width unless the text has kana; spaces next to Latin words,
 numbers, and all Korean spaces are kept (#3120; synthetic strings in
 [cjk_spacing.rs](../../src/transcription/cjk_spacing.rs), not measured on a
-real model).
+real model). When a transcript contains Han characters, `dictation::style::cjk`
+converts characters for `chinese_script` (`simplified` default,
+`traditional_tw`, `traditional_hk`; OpenCC phrase dictionaries, skipping
+Japanese kana text), normalizes CJK/ASCII punctuation without touching decimal
+dots, identifiers, URLs, paths, or code spans, and when `cjk_spacing` is on
+(`true` default) inserts spaces between Han characters and Latin/digit tokens
+outside protected spans and `第 1 个`/`3 个` counters; General › Language shows
+Chinese script and Space between Chinese and English while Chinese or Cantonese
+is selected.
 `silence_gate_discards_only_near_silent_captures`, the
 `relative_level_gate_*` tests (quiet speech needs the detector's confirmation;
 scattered clicks, a zero lead, the -66 dBFS clamp, the six-window boundary, and

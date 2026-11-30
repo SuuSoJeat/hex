@@ -316,6 +316,17 @@ pub(super) const KEYS: &[Key] = &[
         "The dictation language",
         MODEL_CHANGE,
     ),
+    key(
+        "chinese_script",
+        Kind::Choice(&["simplified", "traditional_tw", "traditional_hk"]),
+        "How Chinese dictation writes characters: simplified (the default), \
+         traditional_tw (Taiwan), or traditional_hk (Hong Kong)",
+    ),
+    key(
+        "cjk_spacing",
+        Kind::Bool,
+        "Put a space between Chinese characters and English words or numbers; on by default",
+    ),
     read_only(
         "transcription_recents",
         Kind::Json,
@@ -470,6 +481,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.neutral_voice",
         Kind::Bool,
         "Labs: rewrite dictations in chosen modes into plain, neutral wording on this Mac, so your writing style doesn't show (macOS)",
+    ),
+    key(
+        "labs.prompt_rewrite",
+        Kind::Bool,
+        "Labs: turn dictations in chosen modes into a short prompt for coding agents on this Mac: the goal, then constraints, done when, and open questions (macOS)",
     ),
     key(
         "labs.cleanup_tagger",
@@ -850,6 +866,12 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Bool,
         "Labs: the menu bar offers Pause Hex, which makes every capture shortcut inert until \
          Resume; a restart starts unpaused (macOS)",
+    ),
+    key(
+        "labs.dictation_menu",
+        Kind::Bool,
+        "Labs: the menu bar offers Start Dictation, or Stop Dictation while one records, which \
+         does what the dictation shortcut and `hex dictation toggle` do (macOS)",
     ),
     key(
         "labs.voice_prompt",

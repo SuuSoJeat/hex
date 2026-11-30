@@ -235,6 +235,14 @@ pub fn neutral_voice() -> bool {
     feature_on(Feature::NeutralVoice)
 }
 
+/// Labs › Rewrite as a prompt: a dictation in a mode that opts in is
+/// restructured into a short prompt for a coding agent on this Mac, instead
+/// of the OpenCode rewrite and the cleanup (read as each dictation's
+/// processing starts, and for the HUD's processing stage).
+pub fn prompt_rewrite() -> bool {
+    feature_on(Feature::PromptRewrite)
+}
+
 /// Labs › Clean up what I say: Hex's cleanup tagger takes ums, repeats, false
 /// starts, and spoken corrections out of each English dictation on this Mac
 /// (macOS; read as each capture starts, which fetches and loads the model,
@@ -489,6 +497,14 @@ pub fn speakers_only() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn pause_menu() -> bool {
     feature_on(Feature::PauseMenu)
+}
+
+/// The menu bar offers Start Dictation, or Stop Dictation while one records
+/// (macOS; read each time the status item refreshes, as the menu opens, by
+/// the runtime as it publishes, and by the row's action).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn dictation_menu() -> bool {
+    feature_on(Feature::DictationMenu)
 }
 
 /// The menu bar lists the next calendar meetings, and choosing one with a
