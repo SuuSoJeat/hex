@@ -68,9 +68,9 @@ notice until the Hex key is tapped.
 
 ## Setup
 
-Home's status line counts the setup steps left ("Finish
-setup · 1 step ›", else "Ready") and opens the same sheet: live status for
-the keyboard, Full Access, the microphone ("For dictation" with
+Home's top bar shows "Finish setup ›" or "Ready" when the recording and warm-mic
+pills are hidden. The status opens the setup sheet with live status for the
+keyboard, Full Access, the microphone ("For dictation" with
 **Continue**, which iOS's prompt follows, until it's asked; never a button
 that says Allow, per App Review 5.1.1(iv)), and the speech model, a field to
 switch to Hex in while Full Access is unconfirmed, and **Open Settings**

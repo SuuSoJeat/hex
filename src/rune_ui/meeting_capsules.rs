@@ -3253,6 +3253,7 @@ mod tests {
             ("ready", ready_transcript(), ready_size()),
             ("auto-started", auto_started(), AUTO),
             ("recording-rest", live_recording("fixture"), RECORDING),
+            ("recording-auto-rest", live_recording("fixture"), RECORDING),
             ("recording-open", live_recording("fixture"), RECORDING),
         ];
         let mut misses = Vec::new();
@@ -3294,7 +3295,9 @@ mod tests {
                         ..
                     } = &mut c.state
                     {
-                        shown.started = Instant::now() - Duration::from_secs(258);
+                        shown.automatic = name == "recording-auto-rest";
+                        let elapsed = if shown.automatic { 3 } else { 258 };
+                        shown.started = Instant::now() - Duration::from_secs(elapsed);
                         *hovered = name == "recording-open";
                     }
                     fixture_scope(c);
