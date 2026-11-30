@@ -730,7 +730,8 @@ writes spoken numbers, amounts, times, units, emails, links, and code as text
 
 ```text
 Words, one line at a time -> byte-level BPE (the folder's tokenizer.json)
-  -> Core ML on macOS / pure-Rust ONNX (`tract-onnx`) on Windows & Linux (CPU only, 150 ms)
+  -> Core ML on macOS / pure-Rust ONNX (`tract-onnx`) on Windows & Linux (CPU only; 350 ms, plus 150 ms
+     per further 512-token window, at most 1 s)
   -> four heads per word
   -> KEEP bias + minimum edit probability (runtime.json)
   -> a correction keeps its words unless it has both a cue and what it takes back
@@ -2775,6 +2776,13 @@ audio outside its detected speech plus 500 ms before a whole-clip transcription
 run, and a chunk of a longer one the detector hears no speech in is skipped (see
 [ongoing jobs and output](#ongoing-jobs-and-output)). Other hallucinations
 after real speech are not addressed; a credit followed by more speech is kept.
+Chinese and Japanese text from a GGUF model, whole-clip or live, loses the
+spaces a model such as Nemotron 3.5 ASR writes between characters, and a
+half-width `, ? ! ; :` (or a sentence-ending `.`) after a Han character
+becomes full-width unless the text has kana; spaces next to Latin words,
+numbers, and all Korean spaces are kept (#3120; synthetic strings in
+[cjk_spacing.rs](../../src/transcription/cjk_spacing.rs), not measured on a
+real model).
 `silence_gate_discards_only_near_silent_captures`, the
 `relative_level_gate_*` tests (quiet speech needs the detector's confirmation;
 scattered clicks, a zero lead, the -66 dBFS clamp, the six-window boundary, and
@@ -3018,8 +3026,11 @@ Record -> Release -> Transcribing/processing/paste -> Finished // dictate.feedba
      -> Chord within 40 ms (e.g. Option-Command-I) -> Silent
      -> Chord or short tap before 300 ms -> Tone fades out over 20 ms
      -> Hold reaches 300 ms -> Tone already played; mute/pause/sleep begin now
-     -> Release microphone while idle -> Output warms on press; tone once
-        the microphone is open and the hold counts
+     -> Release microphone while idle -> Tone once the microphone is open
+        and the hold counts; Windows and Linux warm the output on press, macOS
+        opens it only once the microphone delivers audio (a slow Bluetooth
+        output opened alongside held the microphone back, #3127)
+        // a_cold_capture_reports_ready_only_once_its_first_audio_arrives
   Dictation pasted >= 2 s after the stop tone -> Done tone      // dictate.done-tone
      -> Pasted sooner (the usual case) -> Stop tone only; `DONE_MIN_AFTER_STOP`
      -> Stop tone still waiting on Lower audio -> Stop only, never done first

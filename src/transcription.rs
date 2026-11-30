@@ -3,6 +3,7 @@ pub(crate) mod artifacts;
 pub(crate) mod background_priority;
 #[cfg(target_os = "macos")]
 pub(crate) mod benchmark;
+pub(crate) mod cjk_spacing;
 #[cfg(all(
     target_arch = "x86_64",
     any(target_os = "linux", target_os = "windows")
@@ -270,6 +271,14 @@ impl WarmTranscriber {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.stream_options(),
             _ => None,
+        }
+    }
+
+    /// Whether the warm model's family can stream on some device.
+    pub(crate) fn supports_streaming(&self) -> bool {
+        match &self.active {
+            Some(Transcriber::Gguf(model)) => model.supports_streaming(),
+            _ => false,
         }
     }
 

@@ -282,6 +282,10 @@ pub struct LabsSettings {
     /// and names remote speakers in the transcript (macOS; Labs › Speaker
     /// names).
     pub meeting_speaker_names: bool,
+    /// Hide the elapsed-time timer beside Hex's icon in the menu bar while a
+    /// meeting records; the recording icon and the timer inside the menu stay
+    /// (macOS; Labs › Hide meeting timer in menu bar).
+    pub hide_meeting_menu_bar_timer: bool,
     /// The meeting recording indicator stays on the display it was dragged
     /// to, instead of only the primary display (macOS and Windows).
     pub meeting_indicator_display: bool,
@@ -339,6 +343,10 @@ pub struct LabsSettings {
     /// arrow keys, Return and Escape work them (macOS; Labs › Arrow keys
     /// pick a session).
     pub annotate_arrow_suggestions: bool,
+    /// A screenshot card left alone in the corner closes by itself after a
+    /// few seconds, as macOS's own thumbnail does (macOS; Labs › Auto-close
+    /// screenshot cards).
+    pub screenshot_auto_close: bool,
     /// The local API's `process=global` returns transcripts after Global
     /// mode's output processing.
     pub api_processing: bool,
@@ -610,6 +618,7 @@ impl Default for LabsSettings {
             annotate_last_session: false,
             annotate_repeat_send: false,
             annotate_arrow_suggestions: false,
+            screenshot_auto_close: false,
             api_processing: false,
             api_timestamps: false,
             speakers_only: false,
@@ -641,6 +650,7 @@ impl Default for LabsSettings {
             stop_any_call_recording: false,
             meeting_microphone_mute: false,
             meeting_speaker_names: false,
+            hide_meeting_menu_bar_timer: false,
             meeting_indicator_display: false,
             meeting_audio_source: false,
             meeting_audio_source_choice: crate::meeting::audio_source::SourceChoice::All,

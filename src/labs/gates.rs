@@ -61,6 +61,14 @@ pub fn meeting_speaker_names() -> bool {
     feature_on(Feature::MeetingSpeakerNames)
 }
 
+/// Labs › Hide meeting timer in menu bar: while a meeting records on macOS,
+/// omit the elapsed-time text beside Hex's recording icon in the menu bar
+/// (read on each status-item refresh, so toggling takes effect at once).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn hide_meeting_menu_bar_timer() -> bool {
+    feature_on(Feature::HideMeetingMenuBarTimer)
+}
+
 /// Labs › Indicator on any display: a released meeting capsule lands in
 /// the corner of the display under the pointer, and the capsules show on the
 /// display they were dragged to instead of only the primary display (macOS
@@ -435,6 +443,14 @@ pub fn annotate_pointer_screen() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn screenshots() -> bool {
     feature_on(Feature::Screenshots)
+}
+
+/// Labs › Auto-close screenshot cards: a screenshot card left alone closes
+/// by itself (macOS; read on every poll of the cards, so turning it off
+/// keeps every card from then on).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn screenshot_auto_close() -> bool {
+    feature_on(Feature::ScreenshotAutoClose)
 }
 
 /// Annotate's rolling 15 s display replay buffer (`SCClipBufferingOutput`,

@@ -705,6 +705,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: a finished capture with sessions to offer opens its top five, most likely first; Up and Down move the highlight, Return sends to it (Shift-Return also saves a rule), and Escape or a click away folds the list and gives the keys back to the app in front (macOS)",
     ),
     key(
+        "labs.screenshot_auto_close",
+        Kind::Bool,
+        "Labs: with Screenshots on, a shot's or recording's card in the corner closes by itself after resting five seconds with the pointer off it and not open in the editor; Restore Last Capture brings it back, and off, cards stay until closed (macOS)",
+    ),
+    key(
         "labs.annotate_shortcut_pastes",
         Kind::Bool,
         "Labs: pressing the Annotate shortcut while a finished capture's capsule shows Paste, with no list open, pastes it into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)",
@@ -753,6 +758,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.meeting_speaker_names",
         Kind::Bool,
         "Labs: while a meeting records a Slack huddle, Hex reads who Slack shows speaking, through Accessibility, and names remote speakers in the transcript, in the call and in the saved copy; what it saw is kept in the meeting's folder (macOS)",
+    ),
+    key(
+        "labs.hide_meeting_menu_bar_timer",
+        Kind::Bool,
+        "Labs: while a meeting records, hide the elapsed-time timer beside Hex's icon in the menu bar; the recording icon and the timer inside the menu stay (macOS)",
     ),
     key(
         "labs.meeting_indicator_display",
@@ -1062,7 +1072,7 @@ pub(super) const KEYS: &[Key] = &[
     optional(
         "ui_language",
         Kind::Choice(&[
-            "en", "pl", "zh", "zh-Hant", "ja", "de", "es", "uk", "pt", "fr", "ru", "hu",
+            "en", "pl", "zh", "zh-Hant", "ja", "de", "es", "uk", "pt", "fr", "ru", "hu", "tr",
         ]),
         "Interface language; none follows the system",
     ),
@@ -1175,6 +1185,7 @@ pub(super) const NEEDS: &[(&str, &str)] = &[
     ("labs.stop_any_call_recording", "meetings"),
     ("labs.meeting_microphone_mute", "meetings"),
     ("labs.meeting_speaker_names", "meetings"),
+    ("labs.hide_meeting_menu_bar_timer", "meetings"),
     ("labs.meeting_indicator_display", "meetings"),
     ("experimental.hex_microphone", "fun"),
     ("typed_text_hotkey", "typed_text"),

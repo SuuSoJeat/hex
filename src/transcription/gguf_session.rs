@@ -191,6 +191,9 @@ pub(crate) struct OfflineGgufSession {
     stream_menus_read: bool,
     /// The model file's path, kept for that lazy read.
     stream_path: Option<std::path::PathBuf>,
+    /// Whether the model's family can stream at all, whatever device it
+    /// loaded on, read once from its capabilities.
+    supports_streaming: bool,
 }
 
 impl OfflineGgufSession {
@@ -207,6 +210,9 @@ impl OfflineGgufSession {
         let session = model.session_with(&options)?;
         let vocabulary = VocabularySlot::of(&model);
         let architecture = model.arch();
+        let supports_streaming = model
+            .capabilities()
+            .is_ok_and(|capabilities| capabilities.supports_streaming);
         Ok(Self {
             model,
             session: Some(session),
@@ -218,6 +224,7 @@ impl OfflineGgufSession {
             stream_menus: None,
             stream_menus_read: false,
             stream_path: None,
+            supports_streaming,
         })
     }
 
@@ -288,11 +295,7 @@ impl OfflineGgufSession {
             Ok("1") => true,
             _ => false,
         };
-        if !self
-            .model
-            .capabilities()
-            .is_ok_and(|capabilities| capabilities.supports_streaming)
-        {
+        if !self.supports_streaming {
             return;
         }
         let Some(device_type) = self.model.device().ok().map(|device| device.device_type) else {
@@ -320,6 +323,12 @@ impl OfflineGgufSession {
                 "streaming transcription is available"
             );
         }
+    }
+
+    /// Whether the model's family can stream on some device, so a model that
+    /// never streams is told apart from one whose device keeps it offline.
+    pub(crate) fn supports_streaming(&self) -> bool {
+        self.supports_streaming
     }
 
     /// The stream geometry this model streams with, as the last probe found
@@ -512,6 +521,7 @@ impl OfflineGgufSession {
                     drop_prompt_echo(&mut transcript, prompt);
                 }
                 drop_subtitle_credit(&mut transcript);
+                tidy_cjk_spacing(&mut transcript);
                 if correct_spellings {
                     crate::dictation::vocabulary::correct_sounds_like(&mut transcript);
                 }
@@ -596,7 +606,7 @@ impl OfflineGgufSession {
                 output.push(text.to_string());
             }
         }
-        Ok(output.join(" "))
+        Ok(crate::transcription::cjk_spacing::tidy(&output.join(" ")))
     }
 
     /// [`Self::transcribe_chunked`] with the model's own segment and word
@@ -646,7 +656,7 @@ impl OfflineGgufSession {
             timed.segments.extend(spans.segments);
             timed.words.extend(spans.words);
         }
-        timed.text = texts.join(" ");
+        timed.text = crate::transcription::cjk_spacing::tidy(&texts.join(" "));
         Ok(timed)
     }
 }
@@ -954,6 +964,16 @@ fn drop_prompt_echo(transcript: &mut transcribe_cpp::Transcript, prompt: &str) {
         .collect::<Vec<_>>()
         .join(" ");
     transcript.segments = segments;
+}
+
+/// Drops the spaces a model such as Nemotron 3.5 ASR puts between Chinese
+/// or Japanese characters (#3120) from the text and each segment.
+fn tidy_cjk_spacing(transcript: &mut transcribe_cpp::Transcript) {
+    use crate::transcription::cjk_spacing::tidy;
+    transcript.text = tidy(&transcript.text);
+    for segment in &mut transcript.segments {
+        segment.text = tidy(&segment.text);
+    }
 }
 
 /// Removes a subtitle credit the model appended to the end of the clip
