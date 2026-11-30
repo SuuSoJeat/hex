@@ -643,9 +643,10 @@ Signal / Telegram / WeChat / LINE / Webex / Element / Phone call, or a browser c
      ├── Always record -> starts recording, no offer   // meetings.auto-record
      │   └── a default of Always record starts only calls Hex can
      │       name (not a browser on an unknown page); those are offered
-     │   └── recording capsule says "Started automatically" for 10 s; with the
-     │       indicator off, a "Recording automatically" capsule with Stop
-     │       and ✕ (✕ only hides it; the recording goes on, in the menu bar).
+     │   └── the expanded recording capsule says "Started automatically" for
+     │       the first 10 s. With the indicator off, a "Recording automatically"
+     │       capsule offers Stop and ✕ (✕ hides it while recording continues
+     │       in the menu bar).
      │       Its icon slot is the call-ended capsule's: the call app's icon
      │       (the provider's mark for a web call), with the red recording dot
      │       on its bottom-right corner where call ended draws its ring
@@ -1249,6 +1250,10 @@ Record (offer, menu bar "Record Meeting", Meetings pane, or voice command)
   -> system.wav + microphone.wav, owner-only, Application Support/meetings/<id>
   -> No idle sleep; no dictation mute or media pause // meetings.record
   -> Menu bar: record symbol + elapsed time
+     ├── Labs › Hide meeting timer in menu bar (macOS, off by default,
+     │   `labs.hide_meeting_menu_bar_timer`) hides the time beside the symbol.
+     │   The Recording menu row keeps its elapsed time
+     │   (`button_timer_hides_elapsed_time_when_the_lab_is_on`).
      ├── "Recording · <title> · 12:34" -> Meetings pane
      │   └── title follows the provisional title (see Titles And Summary)
      ├── Stop & Transcribe
@@ -1320,14 +1325,16 @@ Record (offer, menu bar "Record Meeting", Meetings pane, or voice command)
      │   ├── The pill is 150 × 36 pt: its field 78 pt wide (31 columns) and
      │   │   the time, with the rows' inset on both sides and no recording dot
      │   │   (`the_header_keeps_the_rows_inset_at_rest_open_and_finished`)
-     │   └── "Microphone is silent" (warning), "Microphone muted" (Labs ›
-     │       Mute the microphone while recording, in its place), or, for its
-     │       first 10 s, "Started automatically" shows beside the meter
+     │   └── "Microphone is silent" (warning) or "Microphone muted" (Labs ›
+     │       Mute the microphone while recording) can appear beside the meter
      ├── Hover -> the pill reveals three full-width actions beside the header:
      │   Stop nearest the meter, Copy agent prompt, Copy transcript; pointer
      │   leaving -> eases back to rest (a held press keeps it open). A bottom
      │   corner opens upward, its header nearest the screen edge. No row is
      │   filled at rest; each fills under the pointer
+     │   ├── "Started automatically" appears in the expanded panel for the
+     │   │   first 10 s if the microphone has no warning or mute notice
+     │   │   (`the_resting_window_is_the_pill_and_the_open_one_the_panel`)
      │   ├── A foot link under the copies, on the panel's free edge -> opens
      │   │   this recording in Meetings (the live transcript there). Until the
      │   │   call has words it reads "Open in Hex ↗" (36 pt); then it shows
