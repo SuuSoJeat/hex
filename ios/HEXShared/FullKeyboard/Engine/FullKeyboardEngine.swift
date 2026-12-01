@@ -850,7 +850,7 @@ final class FullKeyboardEngine {
             // A text replacement and the word's own correction go in on return too, as on
             // Apple's keyboard; the new line goes in on its own, so a field's return (Send,
             // Search) still sees just "\n". finishWord respects takesWords and autocorrection.
-            if !afterSwipe, !applyTextReplacement(ending: "") {
+            if layout.language != .khmer, !afterSwipe, !applyTextReplacement(ending: "") {
                 autocorrect.decoderTaps = currentTokenTaps
                 _ = finishWord(ending: "")
             }

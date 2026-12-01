@@ -647,8 +647,10 @@ row fits (38.3 pt pitch on a 402 pt iPhone); split on the Duo it keeps delete on
 web search, URL and email fields. In plain text, apostrophe, comma and period start
 the top row, Q and Z sit beside the wider Space bar, and semicolon is on the numbers
 layer. Manual Shift or Caps Lock types double quote, less than or greater than from
-those punctuation keys. Automatic capitalization leaves them alone. The alternate
-layout leaves split keyboards and docked iPads unchanged. Kept per language in the App Group
+those punctuation keys. Automatic capitalization leaves them alone. On the split
+Duo, plain text puts comma and period before P and semicolon left of the left Space
+bar. Split web search, URL and email keep the field-specific period beside Space.
+Docked iPads keep their existing layout. Kept per language in the App Group
 (`settings.keyboardLanguages.layouts`, `LanguageSettings.letterLayout(for:)`); unset,
 not offered, or unreadable (an iPhone that keeps the App Group from a keyboard without
 Full Access), a language types on its own layout. Spatial autocorrect, the touch decoder,

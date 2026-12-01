@@ -169,7 +169,7 @@ extension FullKeyboardEngine {
     /// touch retargeted to space, or nil for any other move. Reading `.space` here covers the
     /// band over the bar too, so a slide that stays just above the keycap still types a space.
     func rowTwoSlideToSpace(_ touch: ActiveTouch, at point: CGPoint) -> ActiveTouch? {
-        guard touch.key.character != nil, !touch.committed, touch.key.row == 2,
+        guard layout.language != .khmer, touch.key.character != nil, !touch.committed, touch.key.row == 2,
               touch.downPoint.y >= touch.key.frame.midY,
               let space = layout.hitTest(point), space.kind == .space else { return nil }
         let dx = point.x - touch.downPoint.x
