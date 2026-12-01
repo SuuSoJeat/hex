@@ -692,6 +692,8 @@ fn rows(ui: &Ui) -> Vec<Row> {
             rows.push(row(Feature::MeetingMicrophoneMute, None));
             // macOS's Accessibility client reads the call app's window.
             rows.push(row(Feature::MeetingSpeakerNames, None));
+            // macOS's status item shows the elapsed time beside the mark.
+            rows.push(row(Feature::HideMeetingMenuBarTimer, None));
         }
         // macOS's status item lists them, from the meeting controller's own
         // calendar read.
@@ -778,6 +780,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // macOS's status item offers Pause Hex while its keyboard
             // listener stays up.
             rows.push(row(Feature::PauseMenu, None));
+            // macOS's status item offers Start Dictation through the
+            // listener's own toggle.
+            rows.push(row(Feature::DictationMenu, None));
             // macOS's app menu Quit Hex closes the window instead.
             // macOS's HUD reads the screen's notch from NSScreen.
             rows.push(row(Feature::NotchIndicator, Some(&WAVE)));
@@ -788,6 +793,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // Hex's session tap takes the shortcut; ScreenCaptureKit shoots.
             #[cfg(hex_capture)]
             rows.push(row(Feature::Screenshots, Some(&CAMERA)));
+            // The screenshot cards' own poll closes a card left alone.
+            #[cfg(hex_capture)]
+            rows.push(row(Feature::ScreenshotAutoClose, Some(&CAMERA)));
             // macOS 27's SCClipBufferingOutput keeps a rolling 15 s display ring in replayd.
             #[cfg(hex_capture)]
             if Feature::AnnotateReplay.on_this_os() {
@@ -869,6 +877,17 @@ fn rows(ui: &Ui) -> Vec<Row> {
                 locked: !ui.platform.notes.is_available() && !neutral.on,
                 note: super::platform_settings::clean_up_note(ui.platform.notes),
                 ..neutral
+            },
+        });
+        // The same local model again, restructuring a chosen mode's
+        // dictations into a prompt for a coding agent.
+        let prompt = row(Feature::PromptRewrite, Some(&SPARKLES));
+        rows.push(match Feature::PromptRewrite.managed() {
+            Some(_) => prompt,
+            None => Row {
+                locked: !ui.platform.notes.is_available() && !prompt.on,
+                note: super::platform_settings::clean_up_note(ui.platform.notes),
+                ..prompt
             },
         });
     }
@@ -1067,6 +1086,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::FillerWords => "lab-filler-words",
         Feature::CleanUpWithAppleIntelligence => "lab-clean-up",
         Feature::NeutralVoice => "lab-neutral-voice",
+        Feature::PromptRewrite => "lab-prompt-rewrite",
         Feature::CleanupTagger => "lab-clean-up-what-i-say",
         Feature::CleanupTaggerV2 => "lab-clean-up-what-i-say-v2",
         Feature::SecondDictationShortcut => "lab-second-dictation-shortcut",
@@ -1144,6 +1164,9 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::MeetingAudioSource => "lab-meeting-audio-source",
         Feature::MiddleMouseDictation => "lab-middle-mouse-dictation",
         Feature::MeetingSpeakerNames => "lab-meeting-speaker-names",
+        Feature::ScreenshotAutoClose => "lab-screenshot-auto-close",
+        Feature::HideMeetingMenuBarTimer => "lab-hide-meeting-menu-bar-timer",
+        Feature::DictationMenu => "lab-dictation-menu",
     }
 }
 

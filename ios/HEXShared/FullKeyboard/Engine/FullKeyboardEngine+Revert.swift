@@ -23,6 +23,48 @@ extension FullKeyboardEngine {
         }
         return [revert] + others.prefix(2)
     }
+
+    /// The strip's revert: what you typed back in place of the latest autocorrection, without
+    /// the space or mark delete took, as Apple's bubble puts it back; space then keeps it.
+    /// Learn how I type and Adaptive touch take it as an undone autocorrection.
+    func revertCorrection() {
+        let before = textBefore
+        guard let correction = autocorrect.revertibleCorrection(before: before, document: target.documentIdentifier) else {
+            return refreshSuggestions()
+        }
+        let isKhmer = correction.changes.contains { $0.language == .khmer }
+        let change = isKhmer ? khmerReplacementTail(from: correction.corrected, to: correction.original)
+            : (removed: correction.corrected, inserted: correction.original)
+        let prefix: String?
+        if isKhmer {
+            guard let before, before == typingContext,
+                  let remaining = removeKhmerSuffix(change.removed, from: before) else { return refreshSuggestions() }
+            prefix = remaining
+        } else {
+            prefix = before.map { String($0.dropLast(correction.corrected.count)) }
+        }
+        autocorrect.forgetCorrection()
+        typingLog?.edit("autocorrect_undo", [
+            TypingLogField("deleted", .string(change.removed)),
+            TypingLogField("inserted", .string(change.inserted)),
+            TypingLogField("src", .string("strip")),
+        ])
+        rememberTypingContext(before: prefix, inserted: change.inserted)
+        if !isKhmer {
+            for _ in 0..<correction.corrected.count { target.deleteBackward() }
+        }
+        tokenTaps.removeAll()
+        finishedWord = nil
+        adaptiveLearning?.undone(original: correction.original)
+        if !change.inserted.isEmpty { target.insertText(smartened(change.inserted)) }
+        for change in correction.changes {
+            autocorrect.suppressAndKeep(change.from)
+            learning?.record(.undone, typed: change.to, final: change.from, language: change.language?.rawValue)
+        }
+        lastSpaceAt = nil
+        didEdit()
+        typingLog?.context("revert")
+    }
 }
 
 extension AutocorrectEngine {
@@ -53,11 +95,28 @@ extension AutocorrectEngine {
         /// it, which may start elsewhere once the text is long.
         static let anchorTail = 64
 
+        var prefixAnchor: String {
+            anchor.hasSuffix(corrected) ? String(anchor.dropLast(corrected.count)) : ""
+        }
+
         /// Whether the cursor is right after `corrected`, with the same text before it.
         func isAtEnd(of before: String?) -> Bool {
             guard let before, before.hasSuffix(corrected) else { return false }
             guard anchor.count >= Self.anchorTail, before.count >= Self.anchorTail else { return before == anchor }
             return before.suffix(Self.anchorTail) == anchor.suffix(Self.anchorTail)
+        }
+
+        /// The text in `before` that follows `prefixAnchor`, comparing up to `anchorTail`
+        /// characters so long fields with sliding host windows still match; nil elsewhere.
+        func suffixAfterPrefix(in before: String) -> Substring? {
+            let prefix = prefixAnchor
+            if prefix.count < Self.anchorTail {
+                guard before.hasPrefix(prefix) else { return nil }
+                return before.dropFirst(prefix.count)
+            }
+            let tail = prefix.suffix(Self.anchorTail)
+            guard let range = before.range(of: tail, options: .backwards) else { return nil }
+            return before[range.upperBound...]
         }
     }
 }
