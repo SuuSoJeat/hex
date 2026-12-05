@@ -24,6 +24,7 @@ impl Feature {
                     | Self::AnnotateRepeatSend
                     | Self::AnnotateArrowSuggestions
                     | Self::ScreenshotAutoClose
+                    | Self::UnifiedCapture
             )
     }
 
@@ -127,6 +128,8 @@ mod tests {
         assert!(Feature::YoloMode.on_the_web());
         for feature in [
             Feature::VoiceFilter,
+            Feature::VoiceRemote,
+            Feature::MeetingRadar,
             Feature::Screenshots,
             Feature::AnnotateReplay,
             Feature::AnnotatePointerScreen,
@@ -138,6 +141,7 @@ mod tests {
             Feature::AnnotateRepeatSend,
             Feature::AnnotateArrowSuggestions,
             Feature::ScreenshotAutoClose,
+            Feature::UnifiedCapture,
         ] {
             assert!(!feature.on_the_web(), "{}", feature.name());
         }

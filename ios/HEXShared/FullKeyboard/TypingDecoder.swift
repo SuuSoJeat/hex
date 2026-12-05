@@ -467,7 +467,12 @@ nonisolated struct TypingDecoder {
         /// nil when unknown: a bottom-row tap above it may have been meant for space.
         var space: CGRect?
 
-        init(centres: [Character: CGPoint], pitch: CGSize, bottomRowY: CGFloat, space: CGRect? = nil) {
+        init(
+            centres: [Character: CGPoint],
+            pitch: CGSize,
+            bottomRowY: CGFloat,
+            space: CGRect? = nil
+        ) {
             self.centres = centres
             self.pitch = pitch
             self.bottomRowY = bottomRowY
@@ -494,7 +499,10 @@ nonisolated struct TypingDecoder {
 
         /// The letter keys of `layout` (nil off the letters page). `offsets` (in points, by
         /// letter) moves a centre to where you tend to tap it.
-        init?(layout: KeyboardLayout, offsets: [Character: CGVector] = [:]) {
+        init?(
+            layout: KeyboardLayout,
+            offsets: [Character: CGVector] = [:]
+        ) {
             guard layout.layer == .letters else { return nil }
             var centres: [Character: CGPoint] = [:]
             var alternates: [(glyph: Character, key: Character)] = []
@@ -617,9 +625,8 @@ nonisolated struct TypingDecoder {
     /// can't read it (a letter it lacks, or taps that don't match).
     func decide(taps: [CGPoint], typed: String, previous: String?, literalIsValid: Bool, keys: Keys) -> Decision? {
         guard taps.count == typed.count, !typed.isEmpty, let letters = model.encode(typed),
-              !letters.contains(where: { $0 == model.apostropheCode }) else { return nil }
-        let centres = codeCentres(keys)
-        let costs = taps.map { tapCosts($0, centres: centres, keys: keys) }
+              !letters.contains(where: { $0 == model.apostropheCode }),
+              let costs = Self.tapCostMatrix(taps: taps, model: model, keys: keys, parameters: parameters) else { return nil }
         let prev = previous.flatMap { model.index(of: $0) }
 
         var literalCost = 0.0
@@ -750,42 +757,42 @@ nonisolated struct TypingDecoder {
         return best
     }
 
-    /// Key centres by the model's letter codes; nil for letters without a key.
-    private func codeCentres(_ keys: Keys) -> [CGPoint?] {
-        var out = [CGPoint?](repeating: nil, count: model.characters.count)
-        for (c, p) in keys.centres {
-            if let code = model.codes[c] { out[Int(code)] = p }
-        }
-        return out
-    }
-
-    /// Each letter code's cost for one tap, in nats above the likeliest letter's. An accented
-    /// letter costs at most its base letter's plus `accentCost` (é on an English or Spanish
-    /// layout, ñ typed with n); one with neither key is impossible (infinity).
     /// Negative log likelihood of a tap at a key's centre, up to a constant shared by the keys.
     static func tapCost(_ tap: CGPoint, centre: CGPoint, sigmaX: Double, sigmaY: Double) -> Double {
-        let dx = (Double(tap.x) - Double(centre.x)) / sigmaX
-        let dy = (Double(tap.y) - Double(centre.y)) / sigmaY
+        let dx = Double(tap.x - centre.x) / sigmaX
+        let dy = Double(tap.y - centre.y) / sigmaY
         return 0.5 * (dx * dx + dy * dy)
     }
 
-    private func tapCosts(_ p: CGPoint, centres: [CGPoint?], keys: Keys) -> [Double] {
+    /// Isotropic 2D Gaussian per-code tap costs (in nats above each tap's likeliest letter)
+    /// shared by `TypingDecoder` and `RetroactiveWordRepair`.
+    static func tapCostMatrix(
+        taps: [CGPoint],
+        model: TypingDecoderModel,
+        keys: Keys,
+        parameters: Parameters
+    ) -> [[Double]]? {
         let sx = Double(keys.pitch.width) * parameters.sigmaX
         let sy = Double(keys.pitch.height) * parameters.sigmaY
-        var out = centres.map { centre -> Double in
-            guard let c = centre else { return .infinity }
-            return Self.tapCost(p, centre: c, sigmaX: sx, sigmaY: sy)
+        guard sx > 0, sy > 0 else { return nil }
+        var centres = [CGPoint?](repeating: nil, count: model.characters.count)
+        for (c, p) in keys.centres {
+            if let code = model.codes[c] { centres[Int(code)] = p }
         }
-        // Also from its base key even when it has its own (ñ from n on the Spanish layout):
-        // whichever is cheaper.
-        let raw = out
-        for code in out.indices where code > 0 {
-            let base = Int(model.baseCodes[code])
-            if base != code, raw[base].isFinite { out[code] = min(raw[code], raw[base] + parameters.accentCost) }
+        return taps.map { p in
+            var out = centres.map { centre -> Double in
+                guard let c = centre else { return .infinity }
+                return tapCost(p, centre: c, sigmaX: sx, sigmaY: sy)
+            }
+            let raw = out
+            for code in out.indices where code > 0 {
+                let base = Int(model.baseCodes[code])
+                if base != code, raw[base].isFinite { out[code] = min(raw[code], raw[base] + parameters.accentCost) }
+            }
+            let best = out.filter(\.isFinite).min() ?? 0
+            for i in out.indices { out[i] -= best }
+            return out
         }
-        let best = out.filter(\.isFinite).min() ?? 0
-        for i in out.indices { out[i] -= best }
-        return out
     }
 
     private struct State {
@@ -961,8 +968,7 @@ nonisolated struct TypingDecoder {
               let firstCodes = model.encode(first.lowercased()), let secondCodes = model.encode(second.lowercased()),
               let reach = rowCost(of: space, keys: keys), reach <= parameters.mergeReach else { return nil }
         let taps = firstTaps + [space] + secondTaps
-        let centres = codeCentres(keys)
-        let costs = taps.map { tapCosts($0, centres: centres, keys: keys) }
+        guard let costs = Self.tapCostMatrix(taps: taps, model: model, keys: keys, parameters: parameters) else { return nil }
         let prev = previous.flatMap { model.index(of: $0) }
         // The two words as space would leave them: each as typed or its likeliest reading
         // ("i dkdnt" is "I didn't", never "obedient").
@@ -1125,9 +1131,8 @@ extension TypingDecoder {
         guard !reading.contains(" ") else { return nil }
         guard taps.count == typed.count, !typed.isEmpty, let letters = model.encode(typed),
               !letters.contains(where: { $0 == model.apostropheCode }),
-              let codes = model.encode(reading.lowercased()) else { return false }
-        let centres = codeCentres(keys)
-        let costs = taps.map { tapCosts($0, centres: centres, keys: keys) }
+              let codes = model.encode(reading.lowercased()),
+              let costs = Self.tapCostMatrix(taps: taps, model: model, keys: keys, parameters: parameters) else { return false }
         let prev = previous.flatMap { model.index(of: $0) }
         var literalCost = 0.0
         for (i, code) in letters.enumerated() {
@@ -1212,5 +1217,18 @@ extension TypingDecoder {
         var wordCount: Int { 1 }
         func length(_ i: Int) -> Int { codes.count }
         func byte(_ i: Int, _ depth: Int) -> Int { depth < codes.count ? Int(codes[depth]) : -1 }
+    }
+}
+
+nonisolated extension TypingDecoderModel {
+    /// Stupid-backoff (0.4 -> +0.92 nats) bigram log-cost with rare-tail unigram cap on 4+ letter words.
+    func calibratedPairCost(of word: String, after previous: String?, unknownCost: Double = 15.0) -> Double {
+        guard let index = index(of: word) else { return unknownCost }
+        let unigram = word.count >= 4 ? min(unknownCost, unigramCost(index)) : unigramCost(index)
+        let backoff = 0.92 + unigram
+        guard let previous, let prevIndex = self.index(of: previous), let pair = bigramCost(prevIndex, index) else {
+            return backoff
+        }
+        return min(pair, backoff)
     }
 }

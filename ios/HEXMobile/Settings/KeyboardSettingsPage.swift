@@ -293,6 +293,13 @@ struct KeyboardSettingsPage: View {
                     )
 
                     SettingsDivider()
+
+                    SettingsToggleRow(
+                        title: String(localized: "Animate suggestions"),
+                        isOn: binding(\.animateSuggestions)
+                    )
+
+                    SettingsDivider()
                 }
 
                 SettingsToggleRow(

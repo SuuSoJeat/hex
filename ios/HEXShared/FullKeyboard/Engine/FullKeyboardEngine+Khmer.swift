@@ -172,7 +172,7 @@ extension FullKeyboardEngine {
         defer { khmerTypedRun = run.caret == caret ? run : nil }
         // A capped proxy may drop units on the left. Keep the run only if the whole
         // visible window matches the expected edit and still holds every typed unit.
-        guard let edit = expectedTypingContext, let before, let old = run.caret.before,
+        guard let edit = hostShadow, let before, let old = run.caret.before,
               let reported = edit.reported, reported.utf16.count == before.utf16.count,
               before.utf16.count >= run.text.utf16.count, old.utf16.count > before.utf16.count,
               old.utf16.elementsEqual(edit.expected.utf16),
@@ -226,7 +226,7 @@ extension FullKeyboardEngine {
             // A capped proxy drops text on the left after each insert. Rebase only when its
             // entire visible window matches our own edit and still contains the chosen word.
             let length = before.utf16.count
-            guard let edit = expectedTypingContext, edit.document == caret.document, edit.after == caret.after,
+            guard let edit = hostShadow, edit.document == caret.document, edit.after == caret.after,
                   let reported = edit.reported, length == reported.utf16.count || before.count == reported.count,
                   edit.expected.utf16.starts(with: boundary.utf16),
                   edit.expected.utf16.count > length, before.utf16.elementsEqual(edit.expected.utf16.suffix(length)) else { return nil }
@@ -444,7 +444,7 @@ extension FullKeyboardEngine {
 
     struct KhmerSmartRun {
         let syllable: String
-        let context: ExpectedTypingContext
+        let context: HostShadowText
         let tapTime: TimeInterval?
     }
 

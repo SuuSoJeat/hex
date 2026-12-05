@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import UIKit
 
@@ -341,11 +342,12 @@ private struct FullKeyboardFixture: UIViewRepresentable {
 
     func makeUIView(context: Context) -> FullKeyboardView {
         let model = context.coordinator.model
-        model.needsGlobeKey = false
+        // The live words keep iOS's globe key where it was, as the Duo's keyboard always shows one.
+        model.needsGlobeKey = state == "live-words"
         let now: TimeInterval = 10_000
         let warm = KeyboardSnapshot(state: .ready, heartbeat: now - 0.1, expiresAt: now + 14 * 60)
         switch state {
-        case "recording":
+        case "recording", "live-words":
             model.configureFixture(
                 snapshot: KeyboardSnapshot(
                     state: .recording,
@@ -490,6 +492,13 @@ private struct FullKeyboardFixture: UIViewRepresentable {
             case "no-access-hint":
                 // The Hex key tapped without Full Access.
                 view.showFullAccessHint()
+            case "live-words":
+                // Show what I say, In bar: the words so far in place of the keys.
+                model.liveText.begin(showsPreview: true, typesIntoField: false)
+                model.liveText.update(LiveTranscript(
+                    settled: "All right, this is a dictation test to see if the on-device model on the iPhone hears me.",
+                    tentative: ""
+                ))
             case "style":
                 view.debugShowStyleMenu()
             case "languages":
@@ -715,13 +724,7 @@ enum EmojiFixture {
         steps.append((1.0, {
             let warm = latencies.dropFirst().map { $0 * 1000 }.sorted()
             log("panel closed after 11 opens, warm open latency median=\(String(format: "%.1f", warm[warm.count / 2]))ms max=\(String(format: "%.1f", warm.last ?? 0))ms")
-            let before = footprint()
-            let start = CACurrentMediaTime()
-            let library = EmojiLibrary.load(language: "en", bundle: Bundle(for: FullKeyboardView.self))
-            let semantic = library.flatMap { EmojiSemanticIndex(language: "en", vocabulary: $0.vocabulary) }
-            let built = CACurrentMediaTime() - start
-            log("semantic index built=\(semantic != nil) in \(String(format: "%.0f", built * 1000))ms, +\(String(format: "%.2f", footprint() - before))MB")
-            _ = semantic?.neighbors(of: "congrats")
+
         }))
         func run(_ index: Int) {
             guard index < steps.count else {
@@ -800,6 +803,8 @@ class FixtureTextTarget: KeyboardTextTarget {
     var documentIdentifier: UUID?
     /// Simulates a host whose window reports no text after the cursor.
     var hidesAfterText = false
+    /// Optional per-edit callback simulating UIKit's `UIInputViewController.textDidChange`.
+    var onTextDidChange: (() -> Void)?
 
     init(text: String = "", appearance: UIKeyboardAppearance? = nil) {
         self.text = text
@@ -824,6 +829,7 @@ class FixtureTextTarget: KeyboardTextTarget {
         let idx = text.index(text.startIndex, offsetBy: clamped)
         text.insert(contentsOf: inserted, at: idx)
         cursorIndex = clamped + inserted.count
+        onTextDidChange?()
     }
 
     func deleteBackward() {
@@ -832,6 +838,7 @@ class FixtureTextTarget: KeyboardTextTarget {
         let removeIdx = text.index(text.startIndex, offsetBy: clamped - 1)
         text.remove(at: removeIdx)
         cursorIndex = clamped - 1
+        onTextDidChange?()
     }
 
     func adjustTextPosition(byCharacterOffset offset: Int) {
@@ -889,3 +896,4 @@ final class MotionTrace: NSObject {
         flush()
     }
 }
+#endif

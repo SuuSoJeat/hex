@@ -377,6 +377,7 @@ pub fn is_known_language(language: &str) -> bool {
 pub(crate) fn known_language(language: &str) -> Option<&'static str> {
     LANGUAGES
         .iter()
+        .chain(super::languages::OTHER_LANGUAGES)
         .map(|(code, _)| *code)
         .chain(WHISPER_LANGUAGES.iter().copied())
         .find(|code| *code == language)
@@ -396,20 +397,26 @@ pub fn validate_saved(selection: &TranscriptionSelection) -> Result<()> {
 }
 
 pub fn validate(selection: &TranscriptionSelection) -> Result<ModelRef> {
-    validate_where(selection, crate::labs::k_quant_models())
+    validate_where(
+        selection,
+        crate::labs::k_quant_models(),
+        crate::labs::parakeet_ultra(),
+    )
 }
 
-/// [`validate`] against `k_quants` rather than this process's Labs switch, so
-/// a test can run either side of Labs › Smaller model files.
+/// [`validate`] against `k_quants` and `parakeet_ultra` rather than this
+/// process's Labs switches, so a test or `hex settings apply` can decide
+/// them from settings.
 pub(crate) fn validate_where(
     selection: &TranscriptionSelection,
     k_quants: bool,
+    parakeet_ultra: bool,
 ) -> Result<ModelRef> {
     if !is_known_language(&selection.language) {
         bail!("unsupported transcription language: {}", selection.language);
     }
     let model = definition(selection.model);
-    if !model.available_where(k_quants) {
+    if !model.available_where(k_quants, parakeet_ultra) {
         bail!("{} is unavailable", model.name);
     }
     if !model.supports_language(&selection.language) {
@@ -843,9 +850,10 @@ fn download_artifact(
     if let Err(error) = fetched {
         check_canceled(canceled)?;
         // The first line is the reason onboarding and Settings show.
+        let host = super::hf_endpoint::endpoint_host();
         bail!(
             "{error}\n\nCheck your connection, then retry, or choose a model file. \
-             On a managed network, ask IT to allow downloads from huggingface.co and \
+             On a managed network, ask IT to allow downloads from {host} and \
              its download CDN. Download progress is kept for retry."
         );
     }
@@ -1930,8 +1938,10 @@ mod tests {
 
     #[test]
     fn speech_detector_artifact_downloads_from_its_pinned_revision() {
+        // Built without reading HF_ENDPOINT, so a mirror set globally can't fail it.
+        let default = crate::transcription::hf_endpoint::DEFAULT;
         assert_eq!(
-            SPEECH_DETECTOR_ARTIFACT.download_url(),
+            SPEECH_DETECTOR_ARTIFACT.download_url_from(default),
             "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/\
              a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf"
         );

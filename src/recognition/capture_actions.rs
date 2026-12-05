@@ -47,6 +47,7 @@ pub(super) fn handle_hotkey_action(
             // Labs › Clean up what I say: the tagger's model downloads if
             // it is missing, and loads, while the person talks.
             crate::dictation::cleanup::prepare();
+            crate::voice_remote::prepare();
             // Labs › YOLO mode: a shortcut started this capture
             // unless a `hex dictation` command says otherwise below.
             worker.set_started_by_shortcut(true);
@@ -121,6 +122,15 @@ pub(super) fn handle_hotkey_action(
                 // it for the swap.
                 crate::transcription::other_model::request();
             }
+            emit_engine_state(events, false, worker, device)
+        }
+        HotkeyAction::Meeting => {
+            // The meeting chord's modifier press may have started a provisional
+            // capture, withdrawn as Paste Last's is.
+            context.cancel();
+            feedback::retract_start();
+            dictation.cancel()?;
+            crate::meeting::toggle_from_shortcut();
             emit_engine_state(events, false, worker, device)
         }
         HotkeyAction::PasteLast => {
