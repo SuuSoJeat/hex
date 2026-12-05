@@ -121,8 +121,16 @@ extension FullKeyboardEngine {
     /// add) come between them.
     var swipePreviousWord: String? {
         if layout.language == .khmer { return nil }
-        let before = textBefore ?? ""
+        let before = typingContext ?? ""
         return AutocorrectEngine.previousWord(SwipeTyping.needsSpace(before: before) ? before + " " : before, token: "")
+    }
+
+    /// Whether a swipe going in now begins a sentence, independent of Shift or the field's
+    /// auto-capitalisation mode.
+    var swipeStartsSentence: Bool {
+        let before = typingContext ?? ""
+        let prefix = SwipeTyping.needsSpace(before: before) ? before + " " : before
+        return AutoCapitalization.shouldCapitalize(mode: .sentences, before: prefix, hasText: true)
     }
 
     /// The strip while swiping (the word so far) and right after (the other readings, the
@@ -219,9 +227,8 @@ extension FullKeyboardEngine {
     }
 
     /// What goes against a swiped word, as on Apple's keyboard: closing punctuation and
-    /// brackets, an apostrophe, a hyphen and a slash. Anything else tapped right after a swipe
-    /// (a straight quote and opening brackets included) starts the next word.
-    static let swipeJoiners: Set<Character> = [",", ".", "!", "?", ";", ":", ")", "]", "}", "'", "’", "-", "/"]
+    /// brackets, an apostrophe, a hyphen and a slash (`attachesAfterWord` also joins closing `"`).
+    static let swipeJoiners: Set<Character> = SmartPunctuation.swipeJoiners
 
     struct KhmerSwipeChoices {
         var words: [String]
@@ -262,7 +269,7 @@ extension FullKeyboardEngine {
 
     /// The best reading usually goes in on lift. Near-tied Khmer spellings sharing
     /// the same path can wait for a pick in the strip.
-    func endSwipe(typing words: [String], points: Int, decodeTime: TimeInterval?, requiresChoice: Bool = false) {
+    func endSwipe(typing words: [String], points: Int, decodeTime: TimeInterval?, topScore: Double? = nil, margin: Double? = nil, requiresChoice: Bool = false) {
         guard isSwiping else { return }
         isSwiping = false
         swipePreview = nil
@@ -272,6 +279,11 @@ extension FullKeyboardEngine {
         if let log = typingLog {
             log.ui("swipe_end", [
                 TypingLogField("points", .int(points)),
+                TypingLogField("topScore", topScore.map { .number($0, places: 4) } ?? .null),
+                TypingLogField("margin", margin.map { .number($0, places: 4) } ?? .null),
+                TypingLogField("partnerLanguage", .text(autocorrect.partner?.language.rawValue)),
+                // This is the committed decoder rank, not a ground-truth accuracy label.
+                TypingLogField("chosenRank", readings.isEmpty ? .string("miss") : .int(1)),
                 TypingLogField("ms", decodeTime.map { .ms($0 * 1000) } ?? .null),
                 TypingLogField("readings", .strings(Array(readings.prefix(4)))),
             ])
@@ -315,10 +327,11 @@ extension FullKeyboardEngine {
         let rendered = smartened(inserted)
         if isKhmer { rememberKhmerPickedWord(word, before: (before ?? "") + rendered) }
         rememberTypingContext(before: before, inserted: rendered)
-        target.insertText(rendered)
+        withOwnEdit { target.insertText(rendered) }
         finishedWord = nil
+        retroactiveRepair.clearTransient()
         lastSpaceAt = nil
-        layerState.didInsert(inserted)
+        layerState.didInsert(inserted, field: field)
         if layerState.layer == .letters { shift.didType() }
         swipedWord = SwipedWord(
             inserted: inserted,
@@ -335,7 +348,7 @@ extension FullKeyboardEngine {
 
     /// Puts another of the swipe's readings in its word's place; the word joins the others.
     func replaceSwipedWord(with text: String) {
-        guard var swiped = swipedWord, let before = textBefore, before.hasSuffix(swiped.word) else {
+        guard var swiped = swipedWord, let before = layout.language == .khmer ? textBefore : typingContext, before.hasSuffix(swiped.word) else {
             swipedWord = nil
             refreshSuggestions()
             return
@@ -361,18 +374,20 @@ extension FullKeyboardEngine {
             TypingLogField("inserted", .string(text)),
             TypingLogField("candidates", TypingLogger.candidates(suggestions)),
         ])
-        // The reading's place, read before the deletes: a lagging host still reports the old word.
-        let rendered = smartened(text)
-        if isKhmer { rememberKhmerPickedWord(text, before: prefix + rendered) }
+        let rendered = smartened(text, after: .some(prefix.last))
+        let replaced = prefix + SmartPunctuation.plain(rendered)
+        if isKhmer { rememberKhmerPickedWord(text, before: replaced) }
         rememberTypingContext(before: prefix, inserted: rendered)
-        if !isKhmer {
-            for _ in 0..<swiped.word.count { target.deleteBackward() }
+        withOwnEdit {
+            if !isKhmer {
+                for _ in 0..<swiped.word.count { target.deleteBackward() }
+            }
+            target.insertText(rendered)
         }
-        target.insertText(isKhmer ? rendered : smartened(text))
         swiped.inserted = isKhmer ? text : String(swiped.inserted.dropLast(swiped.word.count)) + text
         swiped.alternatives = Array(([swiped.word] + swiped.alternatives.filter { $0 != text }).prefix(3))
         swiped.word = text
-        swiped.before = prefix + SmartPunctuation.plain(rendered)
+        swiped.before = replaced
         swiped.after = target.documentContextAfterInput
         swipedWord = swiped
         lastSpaceAt = nil
@@ -381,14 +396,11 @@ extension FullKeyboardEngine {
     }
 
     /// Right after a swipe, a tapped letter, digit, opening mark or symbol goes in after a
-    /// space, as Apple's keyboard keeps one pending after a swiped word ("hello" then "w"
-    /// types "hello w", "(" types "hello ("); punctuation in `swipeJoiners` goes against the
-    /// word ("hello,"). Shift as you set it stays; with it off, the space may bring a capital
-    /// (a field that capitalises every word).
+    /// space; punctuation in `attachesAfterWord` goes against the word.
     func spaceAfterSwipedWord(before text: String) {
-        guard layout.language != .khmer,
-              let swiped = swipedWord, let first = text.first, !Self.swipeJoiners.contains(first),
-              let before = typingContext, before.hasSuffix(swiped.word) else { return }
+        guard layout.language != .khmer, let swiped = swipedWord, let first = text.first,
+              let before = typingContext, before.hasSuffix(swiped.word),
+              !Self.attachesAfterWord(first, before: before) else { return }
         swipedWord = nil
         learning?.didFinish(word: AutocorrectEngine.currentToken(in: before), language: autocorrect.language.rawValue)
         typingLog?.edit("insert", [
@@ -396,7 +408,7 @@ extension FullKeyboardEngine {
             TypingLogField("src", .string("swipe_space")),
         ])
         rememberTypingContext(before: before, inserted: " ")
-        target.insertText(" ")
+        withOwnEdit { target.insertText(" ") }
         tokenTaps.removeAll()
         finishedWord = nil
         lastSpaceAt = nil
@@ -405,7 +417,7 @@ extension FullKeyboardEngine {
 
     /// Takes back what a swipe typed when it is still right before the cursor.
     func deleteSwipedWord(_ swiped: SwipedWord) -> Bool {
-        guard let before = textBefore, before.hasSuffix(swiped.inserted) else { return false }
+        guard let before = layout.language == .khmer ? textBefore : typingContext, before.hasSuffix(swiped.inserted) else { return false }
         let isKhmer = layout.language == .khmer
         if isKhmer {
             guard swiped.document == target.documentIdentifier, hostEchoed(swiped) else { return false }
@@ -425,7 +437,10 @@ extension FullKeyboardEngine {
             TypingLogField("src", .string("swipe")),
         ])
         if !isKhmer {
-            for _ in 0..<swiped.inserted.count { target.deleteBackward() }
+            rememberShadowDelete(before: before, count: swiped.inserted.count)
+            withOwnEdit {
+                for _ in 0..<swiped.inserted.count { target.deleteBackward() }
+            }
         }
         swipeRetries.tookBack(swiped)
         tokenTaps.removeAll()

@@ -68,4 +68,139 @@ extension FullKeyboardView {
         engine.commaPeriodKeys = on
         setNeedsLayout()
     }
+
+    func syncEmojiShortcodes() {
+        emojiShortcodesEnabled = FullKeyboardSettings().emojiShortcodes
+        engine.emojiShortcode = emojiShortcodesEnabled
+            ? { [weak self] before in self?.emojiShortcodeReplacement(before: before) }
+            : nil
+    }
+
+    func syncSettings() {
+        let kbSettings = FullKeyboardSettings()
+        var stripNeedsRefresh = false
+        var appearanceNeedsRefresh = false
+        engine.performBatchUpdates {
+            syncLanguage()
+            let learnsPerLanguage = TypingJournalSettings().learnsPerLanguage
+            if engine.autocorrect.learnsPerLanguage != learnsPerLanguage {
+                engine.autocorrect.learnsPerLanguage = learnsPerLanguage
+                engine.refreshSuggestions()
+            }
+            let journal = TypingJournal.sharedIfEnabled()
+            if engine.journal !== journal {
+                engine.journal = journal
+            }
+            let adaptive = AdaptiveTouch.sharedIfEnabled(persistent: hostController?.hasFullAccess == true)
+            if engine.adaptiveTouch !== adaptive {
+                engine.adaptiveTouch = adaptive
+            }
+            engine.korean.isEnabled = kbSettings.koreanKeyboard
+            engine.khmerEnglishSuggestions = kbSettings.khmerEnglishSuggestions
+            engine.khmerPersonalSuggestions = kbSettings.khmerPersonalSuggestions
+            plane.showsKhmerismColors = !kbSettings.khmerismNoColors
+            plane.showsKhmerismSuperscripts = !kbSettings.khmerismNoSuperscripts
+            engine.showsKeyPopups = kbSettings.keyPopups
+            StripMotion.animatesSuggestions = kbSettings.animateSuggestions
+            engine.autoCapitalizes = kbSettings.autoCapitalization
+            engine.deletesSwipedWordsLetterByLetter = kbSettings.deletesSwipedWordsLetterByLetter
+            engine.quickAccentsEnabled = kbSettings.quickAccents
+            syncEmojiShortcodes()
+            let selectionEnabled = kbSettings.twoThumbSelection
+            engine.trackpadSelectionState.enabled = selectionEnabled
+            engine.trackpadSelectionState.hapticsEnabled = kbSettings.trackpadHaptics
+            if !selectionEnabled, engine.isSelectionActive {
+                plane.cancelAllTouches()
+            }
+            let hidesSuggestions = kbSettings.hideWordSuggestions
+            if hidesSuggestions != hidesWordSuggestions {
+                hidesWordSuggestions = hidesSuggestions
+                stripNeedsRefresh = true
+            }
+            let theme = kbSettings.effectiveKeyboardTheme
+            if theme != keyboardTheme {
+                keyboardTheme = theme
+                appearanceNeedsRefresh = true
+            }
+            hapticStrength = kbSettings.hapticStrength
+            let coreTicks = kbSettings.coreHapticsKeyTicks
+            if coreTicks != usesCoreHapticsKeyTicks {
+                usesCoreHapticsKeyTicks = coreTicks
+                if !coreTicks {
+                    coreHapticsTicks?.tearDown()
+                    coreHapticsTicks = nil
+                } else if allowsHaptics() {
+                    activeCoreHapticsTicks().prepare()
+                }
+            }
+            syncHexPlacement()
+            syncNumberRow()
+            syncJoinsUnfoldedKeyboard()
+            syncDvorakPunctuation()
+            syncCommaPeriodKeys()
+            refreshEmojiKey()
+            let wantsAutocorrect = kbSettings.autocorrect
+            if engine.autocorrect.isEnabled != wantsAutocorrect {
+                engine.autocorrect.isEnabled = wantsAutocorrect
+                engine.clearKhmerSmartRun()
+                engine.refreshSuggestions()
+            }
+            let vocabulary = CustomVocabularySettings().terms
+            if engine.autocorrect.vocabulary != vocabulary {
+                engine.autocorrect.setVocabulary(vocabulary)
+                engine.refreshSuggestions()
+            }
+            let wantsSwearing = kbSettings.suggestSwearWords
+            if engine.autocorrect.allowsSwearing != wantsSwearing {
+                engine.autocorrect.allowsSwearing = wantsSwearing
+                engine.refreshSuggestions()
+            }
+        }
+        syncSpatialAutocorrect()
+        syncSwipeTyping()
+        if appearanceNeedsRefresh { applyAppearance() }
+        if stripNeedsRefresh { refreshStrip() }
+    }
+
+    func syncSwipeTyping() {
+        let language: KeyboardLanguage = engine.layout.language == .khmer ? .khmer : engine.language
+        let model = UIAccessibility.isVoiceOverRunning ? nil
+            : FullKeyboardSettings().swipeTypingModel(for: language, override: swipeOverride)
+        if plane.swipe?.model !== model {
+            plane.swipe = model.map { SwipeTyping(engine: engine, model: $0) }
+        } else {
+            plane.swipe?.syncWords()
+        }
+    }
+
+    func syncSpatialAutocorrect() {
+        let settings = FullKeyboardSettings()
+        engine.khmerSpatialSuggestions = settings.autocorrect && settings.spatialAutocorrect
+        let words = settings.typingModel(for: engine.language)
+        if engine.letterOdds !== words {
+            engine.letterOdds = words
+        }
+        let model = settings.spatialAutocorrect ? words : nil
+        if engine.autocorrect.decoder?.model !== model {
+            engine.autocorrect.decoder = model.map { TypingDecoder(model: $0) }
+            engine.refreshSuggestions()
+        }
+        if let partner = engine.autocorrect.partner {
+            let theirs = settings.spatialAutocorrect ? settings.typingModel(for: partner.language) : nil
+            if partner.decoder?.model !== theirs {
+                partner.decoder = theirs.map { TypingDecoder(model: $0) }
+                engine.refreshSuggestions()
+            }
+        }
+        let key = TapOffsetsKey(
+            hasModel: model != nil,
+            journalID: engine.journal.map(ObjectIdentifier.init),
+            keysRevision: engine.journal?.keysRevision ?? 0,
+            layoutRevision: engine.layoutRevision
+        )
+        guard key != lastTapOffsetsKey else { return }
+        lastTapOffsetsKey = key
+        let keys = model == nil ? [:] : (engine.journal?.currentKeys ?? [:])
+        engine.tapOffsets = TypingDecoder.offsets(from: keys, layout: engine.layout)
+    }
 }
