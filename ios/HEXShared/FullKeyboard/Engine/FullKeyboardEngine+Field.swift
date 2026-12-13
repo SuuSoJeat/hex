@@ -63,5 +63,6 @@ extension FullKeyboardEngine {
         refreshSuggestions()
         noteOwnEditCompleted()
         onEdit?(kind)
+        startStagedNeuralRepair()
     }
 }

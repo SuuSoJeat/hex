@@ -20,7 +20,9 @@ use crate::suppression::PendingInputEvents;
 use crate::transcription::engine::TranscriptionEngine;
 
 mod bluetooth_policy;
+mod first_audio;
 use bluetooth_policy::BluetoothPolicy;
+use first_audio::FirstAudio;
 
 static POLICY_LISTENERS: Mutex<Vec<Sender<Command>>> = Mutex::new(Vec::new());
 
@@ -172,6 +174,10 @@ enum Command {
         revision: u64,
         device: Option<String>,
     },
+    PinMicrophone {
+        device: Option<String>,
+        reply: SyncSender<Option<bool>>,
+    },
     SetReleaseWhileIdle(bool),
     /// The person demonstrably cannot dictate (the display asleep, the
     /// session locked, or the Mac asleep): a warm microphone released for
@@ -230,7 +236,8 @@ struct Owner {
     /// stream delivers its first audio. Its start tone waits for that audio
     /// (`ReadyIntentional`): opening the tone's output while the microphone
     /// starts (a Bluetooth output can take hundreds of milliseconds) held
-    /// back the microphone's first audio on macOS (#3127).
+    /// back the microphone's first audio on macOS (#3127). A Bluetooth
+    /// input waits for audio above its profile-switch silence (#3521).
     first_audio: FirstAudio,
     /// When the timeline last had a gap or the stream last failed.
     discontinuity_at: Option<Instant>,
@@ -261,34 +268,6 @@ struct PendingCapture {
     /// Defers background work while the microphone opens; the recording
     /// takes over with its own.
     _capture: CaptureMarker,
-}
-
-/// Whether a capture pressed cold still waits for its stream's first audio,
-/// and whether it became intentional meanwhile and so owes `ReadyIntentional`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct FirstAudio {
-    awaiting: bool,
-    ready_owed: bool,
-}
-
-impl FirstAudio {
-    /// A capture that just became intentional reports it now, or, still
-    /// waiting for audio, once that audio arrives.
-    fn became_intentional(&mut self, became: bool) -> bool {
-        if became && self.awaiting {
-            self.ready_owed = true;
-            return false;
-        }
-        became
-    }
-
-    /// The stream delivered audio: true when the capture owes its
-    /// `ReadyIntentional` now.
-    fn arrived(&mut self) -> bool {
-        let owed = self.awaiting && self.ready_owed;
-        *self = Self::default();
-        owed
-    }
 }
 
 impl PendingCapture {
@@ -438,6 +417,15 @@ impl DictationAudio {
 
     pub fn start(&self, at: CaptureInstant) -> Result<bool> {
         self.start_capture(at, CaptureKind::Hotkey)
+    }
+
+    /// `hex dictation start --mic`: the next capture records from `device`
+    /// as named, and the selection returns once it ends; `None` takes back
+    /// a pin no capture started on. True when the microphone has to open
+    /// for it, so the capture is pressed cold; `None` when a capture or an
+    /// Annotate capture still uses the microphone.
+    pub fn pin_microphone(&self, device: Option<String>) -> Result<Option<bool>> {
+        self.call(|reply| Command::PinMicrophone { device, reply })
     }
 
     pub fn start_programmatic(&self, at: CaptureInstant) -> Result<()> {
@@ -886,6 +874,24 @@ impl Owner {
                 self.input.request_selection(revision, device.as_deref());
                 self.after_selecting_microphone(was_bluetooth, device.as_deref());
             }
+            Command::PinMicrophone { device, reply } => {
+                let cold = match device {
+                    Some(_) if !self.input_idle() => None,
+                    Some(device) => {
+                        let elsewhere = !self.input.is_open() || self.input.device_name() != device;
+                        if elsewhere && self.input.is_active() {
+                            self.close_input();
+                        }
+                        self.input.pin_capture_device(Some(device));
+                        Some(elsewhere)
+                    }
+                    None => {
+                        self.input.pin_capture_device(None);
+                        Some(false)
+                    }
+                };
+                let _ = reply.send(cold);
+            }
             Command::SetReleaseWhileIdle(release) => {
                 let turning_warm = self.release_while_idle && !release;
                 self.release_while_idle = release;
@@ -1031,6 +1037,7 @@ impl Owner {
     /// `State::recording = false`.
     fn leave(&mut self) {
         debug_assert!(!self.capture.is_recording());
+        self.input.pin_capture_device(None);
         crate::audio::airpods_stereo::note_dictation_finished();
         self.first_audio = FirstAudio::default();
         self.slot = CaptureSlot::Idle;
@@ -1168,11 +1175,13 @@ impl Owner {
                         kind: CaptureKind::Hotkey
                     }
                 ) && self.capture.is_intentional()
+                    && !crate::dictation::screen_vocabulary::awaiting_read()
                     && let Some(engine) = &self.engine
                 {
                     self.capture.begin_stream(engine);
                 }
-                if self.first_audio.arrived() && matches!(self.slot, CaptureSlot::Recording { .. })
+                if self.first_audio.arrived(&samples, Instant::now())
+                    && matches!(self.slot, CaptureSlot::Recording { .. })
                 {
                     let _ = self.events.send(DictationAudioEvent::ReadyIntentional {
                         capture_generation: self.state.capture_generation.load(Ordering::Acquire),
@@ -1289,8 +1298,10 @@ impl Owner {
                     self.input.device_name().to_owned();
                 self.state.recovering.store(false, Ordering::Release);
                 if let Some(pending) = self.promote_pending() {
-                    // Its start tone waits for the stream's first audio.
-                    self.first_audio.awaiting = true;
+                    // Its start tone waits for the stream's first audio
+                    // (for Bluetooth, its first audio above silence).
+                    let bluetooth = self.is_bluetooth();
+                    self.first_audio.await_audio(bluetooth, Instant::now());
                     if let Some(at) = pending.intentional_at {
                         let became = self.capture.become_intentional(at);
                         self.first_audio.became_intentional(became);
@@ -1601,6 +1612,47 @@ pub(crate) mod tests {
         response
             .recv_timeout(Duration::from_secs(5))
             .expect("the owner replies to each command")
+    }
+
+    /// `hex dictation start --mic`: a stream on another device closes so the
+    /// capture opens the named one cold; the same device keeps its stream,
+    /// and a recording capture is never moved.
+    #[test]
+    fn pinning_a_microphone_closes_a_stream_on_another_device() {
+        let (mut owner, _input, _samples) = owner_for_test(true);
+        let open = owner.input.device_name().to_owned();
+        let pin = |owner: &mut Owner, device: Option<&str>| {
+            control(owner, |reply| Command::PinMicrophone {
+                device: device.map(str::to_owned),
+                reply,
+            })
+        };
+
+        assert_eq!(pin(&mut owner, Some(&open)), Some(false));
+        assert!(owner.input.is_open());
+        assert_eq!(owner.input.capture_device_for_test(), Some(open.as_str()));
+
+        assert_eq!(pin(&mut owner, Some("Foot Pedal Mic")), Some(true));
+        assert!(!owner.input.is_active());
+        assert_eq!(
+            owner.input.capture_device_for_test(),
+            Some("Foot Pedal Mic")
+        );
+
+        assert_eq!(pin(&mut owner, None), Some(false));
+        assert_eq!(owner.input.capture_device_for_test(), None);
+
+        let (mut owner, _input, _samples) = owner_for_test(true);
+        start(&mut owner, capture_time());
+        assert_eq!(pin(&mut owner, Some("Foot Pedal Mic")), None);
+        assert!(owner.input.is_open());
+        assert_eq!(owner.input.capture_device_for_test(), None);
+        // Leaving the capture takes back any pin.
+        owner
+            .input
+            .pin_capture_device(Some("Foot Pedal Mic".into()));
+        control(&mut owner, |reply| Command::Cancel { reply });
+        assert_eq!(owner.input.capture_device_for_test(), None);
     }
 
     fn start(owner: &mut Owner, at: CaptureInstant) {
@@ -2190,24 +2242,34 @@ pub(crate) mod tests {
     #[test]
     fn a_short_microphone_gap_is_filled_with_silence_instead_of_failing_the_capture() {
         // #619: a Bluetooth stream skips ~140 ms while the shortcut is held.
-        let (mut owner, input, _samples) = owner_for_test(true);
-        let released = intentional_capture(&mut owner, capture_time());
-        let resumed = released + Duration::from_millis(150);
-        owner.handle_input(RecoveringAudioInputEvent::Chunk {
-            samples: vec![0.25; 480],
-            captured_through: resumed,
-        });
-        assert!(input.is_recording(), "the held capture must survive");
-        assert!(input.try_recv_event().is_none(), "no failure is reported");
-        let Finish::Transcribe(clip) = finish_after(&mut owner, resumed, Duration::ZERO) else {
-            panic!("expected transcription");
-        };
-        // 10 ms pre-roll, 400 ms of speech, 140 ms of silence, 10 ms of speech.
-        assert!(
-            (555..=565).contains(&clip.duration_ms()),
-            "{}",
-            clip.duration_ms()
-        );
+        // #3753: a headset restarting its input for call mode skips ~285 ms.
+        for gap_ms in [140, 285] {
+            let (mut owner, input, _samples) = owner_for_test(true);
+            let released = intentional_capture(&mut owner, capture_time());
+            let resumed = released + Duration::from_millis(gap_ms + 10);
+            owner.handle_input(RecoveringAudioInputEvent::Chunk {
+                samples: vec![0.25; 480],
+                captured_through: resumed,
+            });
+            assert!(
+                input.is_recording(),
+                "{gap_ms} ms: the held capture must survive"
+            );
+            assert!(
+                input.try_recv_event().is_none(),
+                "{gap_ms} ms: no failure is reported"
+            );
+            let Finish::Transcribe(clip) = finish_after(&mut owner, resumed, Duration::ZERO) else {
+                panic!("{gap_ms} ms: expected transcription");
+            };
+            // 10 ms pre-roll, 400 ms of speech, the gap as silence, 10 ms of speech.
+            let expected = 420 + gap_ms;
+            assert!(
+                (expected - 5..=expected + 5).contains(&clip.duration_ms()),
+                "{gap_ms} ms: {}",
+                clip.duration_ms()
+            );
+        }
     }
 
     #[test]

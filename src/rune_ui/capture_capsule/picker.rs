@@ -23,6 +23,10 @@ mod perf_tests;
 mod presentation;
 pub(crate) mod unified;
 mod unified_bar;
+#[cfg(target_os = "macos")]
+mod unified_options;
+#[cfg(all(test, target_os = "macos"))]
+mod unified_options_tests;
 #[cfg(all(test, target_os = "macos"))]
 mod unified_tests;
 
@@ -87,9 +91,12 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    pub(super) fn from_target(target: &scrawl_capture::model::TargetInfo) -> Option<Self> {
+    /// `target`'s window, at `scale` engine units per point.
+    pub(super) fn from_target(
+        target: &scrawl_capture::model::TargetInfo,
+        scale: f64,
+    ) -> Option<Self> {
         let f = target.frame;
-        let scale = crate::capture_host::pixels_per_point();
         let frame = [f.x, f.y, f.width, f.height].map(|v| (v / scale) as f32);
         Some(Self {
             id: target.window_id?,
@@ -271,6 +278,9 @@ pub(crate) struct Aim {
     /// The pointer and a drag's start, in the display's points.
     pub(crate) pointer: Option<[f32; 2]>,
     pub(crate) drag: Option<[f32; 2]>,
+    /// The engine's units per point on the display: global points are the
+    /// engine's units over this display's scale.
+    pub(crate) scale: f64,
 }
 
 impl Aim {
@@ -317,7 +327,7 @@ impl Aim {
             }
             Mode::Screen | Mode::Iphone => Some(CaptureTarget::Display { at }),
         };
-        target.map(in_engine_units)
+        target.map(|target| in_engine_units(target, self.scale))
     }
 
     /// What the capture shortcut records: what a click would, else (an
@@ -325,9 +335,12 @@ impl Aim {
     pub(crate) fn shortcut(&self) -> Option<CaptureTarget> {
         self.target().or_else(|| {
             (self.mode == Mode::Area).then(|| {
-                in_engine_units(CaptureTarget::Display {
-                    at: self.global(self.pointer.unwrap_or([0.0, 0.0])),
-                })
+                in_engine_units(
+                    CaptureTarget::Display {
+                        at: self.global(self.pointer.unwrap_or([0.0, 0.0])),
+                    },
+                    self.scale,
+                )
             })
         })
     }
@@ -594,9 +607,12 @@ impl PickerState {
         {
             let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             shared.shortcut = aim.shortcut();
-            shared.display = Some(in_engine_units(CaptureTarget::Display {
-                at: aim.global([aim.display[2] * 0.5, aim.display[3] * 0.5]),
-            }));
+            shared.display = Some(in_engine_units(
+                CaptureTarget::Display {
+                    at: aim.global([aim.display[2] * 0.5, aim.display[3] * 0.5]),
+                },
+                aim.scale,
+            ));
             if self.unified.as_ref().is_some_and(|b| !b.over) && aim.windows.is_some() {
                 shared.annotate = match aim.hovered() {
                     Some(w) => unified::AnnotateAim::Window(w.id),
@@ -739,8 +755,8 @@ impl PickerState {
     /// pose lands on it now and fades in next poll. True when it moved, so
     /// the poll commits that pose.
     fn place(&mut self, mode: Mode, tx: &mut Tx) -> bool {
-        pointer_display().is_some_and(|(id, display, pointer)| {
-            self.place_on_display(Some(id), mode, display, pointer, tx)
+        pointer_display().is_some_and(|(id, space, display, pointer)| {
+            self.place_on_display(Some(id), &space, mode, display, pointer, tx)
         })
     }
 
@@ -754,22 +770,33 @@ impl PickerState {
         pointer: [f32; 2],
         tx: &mut Tx,
     ) -> bool {
-        self.place_on_display(None, mode, display, pointer, tx)
+        let space = crate::capture_host::DisplaySpace::default();
+        self.place_on_display(None, &space, mode, display, pointer, tx)
     }
 
+    /// `display` and `pointer` are global points at `space`'s scale.
     fn place_on_display(
         &mut self,
         display_id: Option<u32>,
+        space: &crate::capture_host::DisplaySpace,
         mode: Mode,
         display: [f32; 4],
         pointer: [f32; 2],
         tx: &mut Tx,
     ) -> bool {
-        let fresh = self.aim.as_ref().is_none_or(|aim| aim.display != display);
+        let fresh = self
+            .aim
+            .as_ref()
+            .is_none_or(|aim| aim.display != display || aim.scale != space.scale);
         if !fresh {
             return false;
         }
-        let windows = self.aim.take().and_then(|aim| aim.windows);
+        // Windows listed at another display's scale are in other points.
+        let windows = self
+            .aim
+            .take()
+            .filter(|aim| aim.scale == space.scale)
+            .and_then(|aim| aim.windows);
         let pointer = [pointer[0] - display[0], pointer[1] - display[1]];
         self.rest = pointer;
         self.badge = Badge::empty(pointer);
@@ -779,6 +806,7 @@ impl PickerState {
             windows,
             pointer: Some(pointer),
             drag: None,
+            scale: space.scale,
         });
         self.camera.set(self.pointer_offset(pointer));
         if (mode == Mode::Window || self.unified.is_some())
@@ -787,7 +815,16 @@ impl PickerState {
             self.load_windows();
         }
         if let Some(overlay) = &self.overlay {
-            overlay.set_placement(Some(placement(display)));
+            // On the display itself, from its top-left, so the overlay takes
+            // that display's scale.
+            let [ox, oy] = space.origin.map(|v| (v / space.scale) as f32);
+            overlay.set_display(space.target.clone());
+            overlay.set_placement(Some(placement([
+                display[0] - ox,
+                display[1] - oy,
+                display[2],
+                display[3],
+            ])));
             overlay.resize((display[2], display[3]));
         }
         // On another display it starts over: hidden there now, fading in
@@ -815,12 +852,16 @@ impl PickerState {
         let Some(overlay) = self.overlay.clone() else {
             return;
         };
+        let scale = self
+            .aim
+            .as_ref()
+            .map_or_else(crate::capture_host::pixels_per_point, |aim| aim.scale);
         let spawned = std::thread::Builder::new()
             .name("capture-picker-windows".into())
             .spawn(move || {
                 let windows: Vec<Window> = scrawl_capture::capture::list_selectable_windows()
                     .iter()
-                    .filter_map(Window::from_target)
+                    .filter_map(|target| Window::from_target(target, scale))
                     .collect();
                 overlay.update(move |s, tx| {
                     if s.loads != load {
@@ -943,24 +984,27 @@ impl PickerState {
     }
 }
 
-/// The global frame of the display under the pointer, and the pointer, in
-/// the overlay's points.
-fn pointer_display() -> Option<(u32, [f32; 4], [f32; 2])> {
+/// The display under the pointer: its id, where overlays go on it, and its
+/// global frame and the pointer in global points at its scale.
+fn pointer_display() -> Option<(u32, crate::capture_host::DisplaySpace, [f32; 4], [f32; 2])> {
     use scrawl_capture::screens;
     let pointer = screens::pointer()?;
     let displays = screens::displays();
     let display = &displays[screens::index_at(&displays, pointer)?];
-    let scale = crate::capture_host::pixels_per_point();
+    let [x, y, w, h] = display.frame;
+    let space = crate::capture_host::display_space_at(x + w / 2.0, y + h / 2.0);
+    let scale = space.scale;
     Some((
         display.id,
+        space,
         display.frame.map(|v| (v / scale) as f32),
         pointer.map(|v| (v / scale) as f32),
     ))
 }
 
-/// `target`, picked in the overlay's points, in the engine's units.
-fn in_engine_units(target: CaptureTarget) -> CaptureTarget {
-    let scale = crate::capture_host::pixels_per_point();
+/// `target`, picked in global points, in the engine's units, `scale` of
+/// them per point.
+fn in_engine_units(target: CaptureTarget, scale: f64) -> CaptureTarget {
     match target {
         CaptureTarget::Display { at } => CaptureTarget::Display {
             at: at.map(|v| v * scale),
@@ -1073,13 +1117,13 @@ pub(crate) fn poll(s: &mut PickerState, now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// Where the picker covers `display`, a global frame (top-left origin, as
-/// Scrawl's screens give it). Rune reads a rect from its display's
-/// top-left, so the overlay targets the primary display (whose top-left is
-/// the global origin), never the one under the pointer, which would add
-/// that display's origin a second time.
+/// The display the picker opens on. Rune reads a rect from its display's
+/// top-left, at that display's scale: each placement then moves the overlay
+/// to the display it covers (`DisplaySpace`), with the rect from that
+/// display's top-left, so a display of another scale draws at its own.
 pub(super) const DISPLAY: rune::DisplayTarget = rune::DisplayTarget::Primary;
 
+/// Where the picker covers `display`, a frame in its display's points.
 pub(super) fn placement(display: [f32; 4]) -> rune::OverlayPlacement {
     rune::OverlayPlacement::Rect {
         x: display[0],
@@ -1145,6 +1189,8 @@ impl PickerOverlay {
     ) -> Self {
         use rune::{OverlayLevel, OverlayOptions, OverlayPlacement, OverlaySpec};
         let created = role.created;
+        #[cfg(target_os = "windows")]
+        let name = role.name;
         let spec = OverlaySpec::new(role.name, (1440.0, 900.0), view)
             .options(OverlayOptions {
                 placement: Some(OverlayPlacement::FullScreen),
@@ -1159,6 +1205,8 @@ impl PickerOverlay {
             .release_gpu_when_hidden()
             .poll(poll)
             .on_created(move |c| {
+                #[cfg(target_os = "windows")]
+                crate::windows::full_screen::mark_overlay(name);
                 if let Some(window) = c.window_number {
                     created(window);
                 }
@@ -1264,6 +1312,7 @@ pub(crate) mod tests {
             windows: Some(windows()),
             pointer: Some(pointer),
             drag: None,
+            scale: 1.0,
         }
     }
 

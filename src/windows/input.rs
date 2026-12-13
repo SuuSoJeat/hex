@@ -29,6 +29,7 @@ use crate::dictation::ShortcutMode;
 mod activity;
 mod capsule;
 mod disposition;
+mod foreground;
 mod modifier_chord;
 mod modifiers;
 mod rearm;
@@ -295,8 +296,7 @@ struct CallbackState {
     cancel_vk: Option<u32>,
     /// The cancel key went down while Hex held it; its release is ours too.
     cancel_down: bool,
-    /// Labs › Confirm long cancels: when the capture started, and a cancel
-    /// press waiting for its second.
+    /// When the capture started, and a cancel press waiting for its second.
     cancel_confirm: crate::dictation::cancel_confirm::CancelConfirm,
     modifiers: ModifierState,
     /// The same read with AltGr's synthesized Left Ctrl still counted, which
@@ -516,6 +516,7 @@ impl WindowsHotkeyMonitor {
         meeting: Option<WindowsHotkey>,
         annotate: Option<WindowsHotkey>,
         cancel: Option<WindowsHotkey>,
+        cancel_any_mode: bool,
         double_tap_enabled: bool,
         double_tap_only: bool,
         shortcut_mode: ShortcutMode,
@@ -579,7 +580,11 @@ impl WindowsHotkeyMonitor {
             double_tap_enabled,
             double_tap_only,
             share_trigger,
-            capture: CaptureState::new(shortcut_mode == ShortcutMode::Toggle),
+            capture: {
+                let mut capture = CaptureState::new(shortcut_mode == ShortcutMode::Toggle);
+                capture.set_cancel_any_mode(cancel_any_mode);
+                capture
+            },
             dirty: false,
             mask_release: false,
         };
@@ -961,7 +966,16 @@ fn process_button(
                 state.mask_release = false;
                 return Handled::PASS;
             }
-            if !modifier_event && is_down {
+            // A click joining a held modifier-only dictation past its chord
+            // window is no chord: recording goes on, and Alt's release stays
+            // masked so it never opens the menu bar of the app in front.
+            let held_click = is_down
+                && hold_through::is_mouse_button(vk)
+                && state.trigger_vk.is_none()
+                && state.capture.is_down()
+                && state.capture.flavour().normal()
+                && state.capture.holds_past_chord_window(time);
+            if !modifier_event && is_down && !held_click {
                 state.mask_release = false;
             }
             // A dictation shortcut's modifiers are down and its key may
@@ -1008,26 +1022,27 @@ fn process_button(
                 }
                 return Handled::own(Disposition::Suppress);
             }
-            // Toggle's cancel key discards the recording. Hex takes it only
-            // while a toggled capture records, and keeps its repeats and
-            // release, so the app in front never acts on it.
+            // Toggle's cancel key discards the recording, and Labs › Cancel
+            // in any mode takes it in every trigger mode. Hex takes it only
+            // while a capture records, and keeps its repeats and release, so
+            // the app in front never acts on it. A held capture matches it by
+            // its key alone, as the trigger's modifiers are still down.
             let cancel_event = state.cancel_vk == Some(vk)
                 && (state.cancel_down
                     || (is_down
                         && state.capture.wants_cancel()
-                        && state
-                            .cancel
-                            .as_ref()
-                            .is_some_and(|binding| state.holds(binding))));
+                        && (state.capture.cancel_by_key()
+                            || state
+                                .cancel
+                                .as_ref()
+                                .is_some_and(|binding| state.holds(binding)))));
             if cancel_event {
                 if is_down && !state.cancel_down {
                     state.cancel_down = true;
-                    // Labs › Confirm long cancels: a long capture's first
-                    // press asks and keeps recording.
-                    let cancels = state.cancel_confirm.press_with_notice(
-                        crate::labs::confirm_long_cancels(),
-                        std::time::Instant::now(),
-                    );
+                    // A long capture's first press asks and keeps recording.
+                    let cancels = state
+                        .cancel_confirm
+                        .press_with_notice(std::time::Instant::now());
                     if let Some(action) = cancels.then(|| state.capture.cancel()).flatten() {
                         watchdog::note_cancelled();
                         send_event(state, action, time);
@@ -1173,8 +1188,10 @@ fn process_button(
                 // A key or button joining a held modifier-only shortcut makes
                 // a chord meant for another application, such as Alt+Tab,
                 // unless Labs › Hold through other keys keeps the long hold
-                // and leaves the key to the app in front.
+                // and leaves the key to the app in front. A click past the
+                // chord window always keeps it, as on macOS (#3481).
                 if is_down
+                    && !held_click
                     && state.trigger_vk.is_none()
                     && state.capture.is_down()
                     && state.capture.flavour().normal()

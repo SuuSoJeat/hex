@@ -26,7 +26,7 @@ final class FullKeyboardEngineTests: XCTestCase {
         target = FixtureTextTarget()
         target.autocapitalizationType = UITextAutocapitalizationType.none
         let ac = AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults))
-        engine = FullKeyboardEngine(target: target, autocorrect: ac)
+        engine = FullKeyboardEngine(suggestionExecution: .immediate, target: target, autocorrect: ac)
         engine.width = 393
         engine.clock = { [unowned self] in self.now }
         engine.configureForField()
@@ -81,6 +81,7 @@ final class FullKeyboardEngineTests: XCTestCase {
         let field = FixtureTextTarget(text: text)
         field.autocapitalizationType = UITextAutocapitalizationType.none
         let keys = FullKeyboardEngine(
+            suggestionExecution: .immediate,
             target: field,
             autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults))
         )
@@ -122,7 +123,7 @@ final class FullKeyboardEngineTests: XCTestCase {
         target.autocapitalizationType = UITextAutocapitalizationType.none
         target.smartQuotesType = quotes
         target.smartDashesType = dashes
-        engine = FullKeyboardEngine(target: target, autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults)))
+        engine = FullKeyboardEngine(suggestionExecution: .immediate, target: target, autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults)))
         engine.width = 393
         engine.clock = { [unowned self] in self.now }
         engine.language = language
@@ -139,6 +140,7 @@ final class FullKeyboardEngineTests: XCTestCase {
         if target == nil, language == .khmer { field.documentIdentifier = UUID() }
         field.autocapitalizationType = UITextAutocapitalizationType.none
         let keys = FullKeyboardEngine(
+            suggestionExecution: .immediate,
             target: field,
             autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults))
         )
@@ -704,6 +706,41 @@ final class FullKeyboardEngineTests: XCTestCase {
         XCTAssertEqual(target.text, "óèábÁaé1")
     }
 
+
+    /// Settings › Labs › Punctuation on the period key: the letters page's held period offers
+    /// `?` and `!` beside `…`, opening on the period itself so letting go types it, and the 123
+    /// page's period keeps its own two. Off, it holds `.` and `…` as before.
+    func testHeldPeriodOffersQuestionAndExclamationWithTheLab() throws {
+        engine.commaPeriodKeys = true
+        XCTAssertFalse(engine.periodPunctuation, "off by default")
+
+        down(1, .character("."))
+        XCTAssertTrue(engine.openAccentMenuIfEligible(forTouch: 1))
+        XCTAssertEqual(Set(engine.activeAccentMenu?.options ?? []), [".", "…"])
+        up(1, .character("."))
+        XCTAssertEqual(target.text, ".")
+
+        engine.periodPunctuation = true
+        down(2, .character("."))
+        XCTAssertTrue(engine.openAccentMenuIfEligible(forTouch: 2))
+        let menu = try XCTUnwrap(engine.activeAccentMenu)
+        XCTAssertEqual(Set(menu.options), [".", "…", "!", "?"])
+        XCTAssertEqual(menu.selectedOption, ".", "the period stays under the finger")
+        let cell = menu.cellFrames[try XCTUnwrap(menu.options.firstIndex(of: "?"))]
+        engine.touchMoved(id: 2, to: CGPoint(x: cell.midX, y: cell.midY))
+        engine.touchEnded(id: 2, at: CGPoint(x: cell.midX, y: cell.midY))
+        XCTAssertNil(engine.activeAccentMenu)
+        XCTAssertEqual(target.text, ".?")
+
+        // The 123 page's period keeps Apple's list, as Android's symbol pages do.
+        tap(.layerSwitch(.numbers))
+        down(3, .character("."))
+        XCTAssertTrue(engine.openAccentMenuIfEligible(forTouch: 3))
+        XCTAssertEqual(Set(engine.activeAccentMenu?.options ?? []), [".", "…"])
+        up(3, .character("."))
+        XCTAssertEqual(target.text, ".?.")
+    }
+
     /// A thumb that lands low on n and slides straight down onto the space bar types a space,
     /// not the letter it landed on.
     func testRowTwoDownwardSlideOntoSpaceTypesASpace() {
@@ -870,6 +907,7 @@ final class FullKeyboardEngineTests: XCTestCase {
             let padField = FixtureTextTarget()
             padField.keyboardType = .numberPad
             let padEngine = FullKeyboardEngine(
+                suggestionExecution: .immediate,
                 target: padField,
                 autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults))
             )

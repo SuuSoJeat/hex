@@ -233,6 +233,10 @@ pub enum MeetingMenuState {
     },
     Recording {
         started: Instant,
+        /// When it started, in Unix epoch milliseconds, read once so every
+        /// `hex status` names the same instant (Labs › Meeting status in
+        /// the API).
+        started_at_ms: u64,
         id: String,
         title: String,
         /// Live chapters, for Copy Section (Labs).
@@ -253,6 +257,24 @@ pub enum MeetingMenuState {
 }
 
 impl MeetingMenuState {
+    /// A recording that starts now, as `RecordingStarted` leaves it.
+    pub(crate) fn recording_started(id: String, title: String) -> Self {
+        let started_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
+        Self::Recording {
+            started: Instant::now(),
+            started_at_ms,
+            id,
+            title,
+            chapters: Vec::new(),
+            warning: None,
+            stopping: false,
+        }
+    }
+
     /// Sets the recording's microphone warning; other states have none.
     pub(crate) fn source_warning(&mut self, warning: Option<TrackWarning>) {
         if let Self::Recording { warning: shown, .. } = self {
@@ -1091,7 +1113,7 @@ fn poll_recording(
             Err(error) => {
                 let _ = events.send(ControllerEvent::Failed {
                     title: active.title,
-                    error: error.to_string(),
+                    error: format!("{error:#}"),
                 });
             }
         }
@@ -1618,12 +1640,21 @@ mod tests {
         };
         let ours = || active_recording(None, false, None);
         // A late stop for the last meeting never ends the next one.
-        assert!(!stop(ours(), ControllerCommand::StopMeeting("1690000000000".into())));
+        assert!(!stop(
+            ours(),
+            ControllerCommand::StopMeeting("1690000000000".into())
+        ));
         // Nor one still starting, which has no id yet.
         let mut starting = ours();
         starting.id = None;
-        assert!(!stop(starting, ControllerCommand::StopMeeting("1700000000000".into())));
-        assert!(stop(ours(), ControllerCommand::StopMeeting("1700000000000".into())));
+        assert!(!stop(
+            starting,
+            ControllerCommand::StopMeeting("1700000000000".into())
+        ));
+        assert!(stop(
+            ours(),
+            ControllerCommand::StopMeeting("1700000000000".into())
+        ));
         assert!(stop(ours(), ControllerCommand::Stop));
     }
 
@@ -2470,6 +2501,7 @@ mod tests {
             site: None,
             application_name: None,
             call: None,
+            web_app: None,
         }
     }
 
@@ -2571,6 +2603,36 @@ mod tests {
         assert_eq!(start.title, "Roadmap room");
         assert_eq!(start.meeting.title_source, meeting::TitleSource::Call);
         assert_eq!(start.meeting.calendar.unwrap().title, "design sync");
+    }
+
+    /// A browser call labelled after the Teams web app that started its
+    /// browser still takes the calendar meeting's title (#3872).
+    #[test]
+    fn a_web_app_labelled_browser_call_takes_the_calendar_title() {
+        let mut teams = happening_now("design sync");
+        teams.link = Some(crate::calendar::CallLink {
+            provider: CallProvider::Teams,
+            url: "https://teams.microsoft.com/l/meetup-join/1".into(),
+        });
+        let reminders = Reminders {
+            meetings: vec![teams],
+            ..Reminders::default()
+        };
+        let candidate = MeetingCandidate {
+            key: "meeting-chrome".into(),
+            title: MeetingSource::BrowserCall.label().into(),
+            source: MeetingSource::BrowserCall,
+            application: Some("com.google.Chrome".into()),
+            named: false,
+            site: None,
+            application_name: Some("Google Chrome".into()),
+            call: None,
+            web_app: Some("Microsoft Teams".into()),
+        };
+        let start = reminders.start_for(&candidate);
+        assert_eq!(start.title, "design sync");
+        assert_eq!(start.meeting.title.as_deref(), Some("design sync"));
+        assert_eq!(start.meeting.title_source, meeting::TitleSource::Calendar);
     }
 
     #[test]
