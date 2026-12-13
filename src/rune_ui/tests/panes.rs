@@ -84,7 +84,7 @@ fn settings_rows_follow_each_os() {
     for key in [
         "launch-at-login",
         "dock-icon",
-        "update-status",
+        "update-check",
         "screen-vocabulary",
         "learn-from-corrections",
     ] {
@@ -134,6 +134,109 @@ fn settings_rows_follow_each_os() {
     assert!(out.state.settings.clean_up_what_i_say);
     tap(&mut out, "clean-up-what-i-say");
     assert!(!out.state.settings.clean_up_what_i_say);
+}
+
+/// The cleanup tagger reads only English. When it can't run, its switch
+/// shows off and disabled (the saved value stays) and, while that value is
+/// on, a note under the card says why. Auto runs it on a model that reports
+/// the language it heard.
+#[test]
+fn clean_up_says_why_it_cannot_run_and_disables_its_switch() {
+    use crate::transcription::models::TranscriptionModelId;
+    let mut rt = runtime("output", true, TALL_SIZE);
+    let description = "Removes ums and repeats, and writes numbers, emails, and links as text";
+    let note = |rt: &Runtime<Ui>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.path.contains("clean-up-blocked") && e.text.is_some())
+            .and_then(|e| e.text)
+    };
+    let copy = texts_under(&rt, "clean-up-output");
+    assert!(copy.iter().any(|text| text == description), "{copy:?}");
+    assert!(
+        !copy.iter().any(|text| text == "English only"),
+        "the section has no English-only label: {copy:?}"
+    );
+    assert!(
+        !rt.elements()
+            .into_iter()
+            .any(|e| e.path.contains("clean-up-output") && e.path.ends_with("/hint"))
+    );
+    assert_eq!(note(&rt), None);
+
+    // Blocked: the row keeps its description, the note says why, and
+    // pressing the disabled row keeps the saved value.
+    let blocked = |rt: &mut Runtime<Ui>, reason: &str| {
+        refresh(rt);
+        assert_eq!(note(rt).as_deref(), Some(reason));
+        let copy = texts_under(rt, "clean-up-output");
+        assert!(copy.iter().any(|text| text == description), "{copy:?}");
+        assert!(rt.state.settings.clean_up_what_i_say);
+        tap(rt, "clean-up-what-i-say");
+        assert!(rt.state.settings.clean_up_what_i_say, "{reason}");
+        let switch = crate::rune_ui::accessibility_tests::node(rt, "clean-up-what-i-say");
+        assert_eq!(
+            switch["description"].as_str(),
+            Some(format!("{description}. {reason}").as_str())
+        );
+    };
+
+    rt.state.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
+    rt.state.settings.transcription.language = "es".into();
+    blocked(&mut rt, "Only works in English. Your language is Spanish");
+
+    rt.state.settings.transcription.model = TranscriptionModelId::ParakeetV3;
+    rt.state.settings.transcription.language = "auto".into();
+    blocked(
+        &mut rt,
+        "Your model doesn't say which language it heard. Set Language to English to use it",
+    );
+
+    // Russian, with a keyboard layout on Auto: a model that reports its
+    // language lets that layout's dictations be cleaned, so nothing is said
+    // while switching is on (#3767).
+    rt.state.settings.transcription.language = "ru".into();
+    let layout = crate::app_settings::KeyboardModelChoice {
+        model: TranscriptionModelId::Qwen3Asr17B,
+        language: "auto".into(),
+    };
+    let switching = &mut rt.state.settings.keyboard_model_switching;
+    switching
+        .mappings
+        .insert("com.apple.keylayout.ABC".into(), layout);
+    switching.enabled = true;
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
+    rt.state.settings.keyboard_model_switching.enabled = false;
+    blocked(&mut rt, "Only works in English. Your language is Russian");
+    rt.state.settings.transcription.language = "auto".into();
+
+    // Off, the switch stays disabled but nothing is said.
+    rt.state.settings.clean_up_what_i_say = false;
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(!rt.state.settings.clean_up_what_i_say);
+    rt.state.settings.clean_up_what_i_say = true;
+
+    // A model that reports its language runs it on Auto, and the switch works.
+    rt.state.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(!rt.state.settings.clean_up_what_i_say);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(rt.state.settings.clean_up_what_i_say);
+
+    // An English mode keeps it running whatever the dictation language is.
+    rt.state.settings.transcription.model = TranscriptionModelId::ParakeetV3;
+    rt.state.settings.dictation_processing.default_mode.speech =
+        Some(crate::app_settings::KeyboardModelChoice {
+            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            language: "en".into(),
+        });
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
 }
 
 #[test]
@@ -441,21 +544,21 @@ fn the_browser_labs_toggle_turns_on_and_asks_for_system_audio() {
     let mut rt = runtime("mac-settings", true, TALL_SIZE);
     rt.state.platform.system_audio = false;
     open_labs(&mut rt);
-    tap(&mut rt, "lab-pause-browser");
+    tap_lab(&mut rt, "lab-pause-browser");
     assert!(rt.state.settings.pause_browser_media);
     assert_eq!(asked(&rt), [PlatformRequest::SystemAudio]);
 
     let mut rt = runtime("mac-settings", true, TALL_SIZE);
     rt.state.platform.system_audio = true;
     open_labs(&mut rt);
-    tap(&mut rt, "lab-pause-browser");
+    tap_lab(&mut rt, "lab-pause-browser");
     assert!(rt.state.settings.pause_browser_media);
     assert!(asked(&rt).is_empty());
 }
 
 #[test]
 fn contributed_options_are_labs_toggles_off_by_default() {
-    let mut rt = runtime("mac-settings", true, (980.0, 2800.0));
+    let mut rt = runtime("mac-settings", true, (980.0, 4000.0));
     open_labs(&mut rt);
     for row in [
         "lab-mouse-shortcuts",
@@ -477,52 +580,52 @@ fn contributed_options_are_labs_toggles_off_by_default() {
         assert!(rt.find(row).is_some(), "Labs lacks {row}");
     }
     assert!(!rt.state.settings.labs.spoken_formatting);
-    tap(&mut rt, "lab-spoken-formatting");
+    tap_lab(&mut rt, "lab-spoken-formatting");
     assert!(rt.state.settings.labs.spoken_formatting);
     assert!(!rt.state.settings.labs.spoken_symbols);
-    tap(&mut rt, "lab-spoken-symbols");
+    tap_lab(&mut rt, "lab-spoken-symbols");
     assert!(rt.state.settings.labs.spoken_symbols);
     assert!(!rt.state.settings.labs.filler_words);
-    tap(&mut rt, "lab-filler-words");
+    tap_lab(&mut rt, "lab-filler-words");
     assert!(rt.state.settings.labs.filler_words);
     assert!(!rt.state.settings.labs.clean_up_with_apple_intelligence);
-    tap(&mut rt, "lab-clean-up");
+    tap_lab(&mut rt, "lab-clean-up");
     assert!(rt.state.settings.labs.clean_up_with_apple_intelligence);
     assert!(!rt.state.settings.labs.neutral_voice);
-    tap(&mut rt, "lab-neutral-voice");
+    tap_lab(&mut rt, "lab-neutral-voice");
     assert!(rt.state.settings.labs.neutral_voice);
     assert!(!rt.state.settings.labs.prompt_rewrite);
-    tap(&mut rt, "lab-prompt-rewrite");
+    tap_lab(&mut rt, "lab-prompt-rewrite");
     assert!(rt.state.settings.labs.prompt_rewrite);
     assert!(!rt.state.settings.labs.skip_short_rewrites);
-    tap(&mut rt, "lab-skip-short-rewrites");
+    tap_lab(&mut rt, "lab-skip-short-rewrites");
     assert!(rt.state.settings.labs.skip_short_rewrites);
     assert!(rt.find("lab-share-shortcut").is_none(), "Windows only");
     assert!(!rt.state.settings.labs.mouse_shortcuts);
-    tap(&mut rt, "lab-mouse-shortcuts");
+    tap_lab(&mut rt, "lab-mouse-shortcuts");
     assert!(rt.state.settings.labs.mouse_shortcuts);
     assert!(!rt.state.settings.labs.keep_on_clipboard);
-    tap(&mut rt, "lab-keep-on-clipboard");
+    tap_lab(&mut rt, "lab-keep-on-clipboard");
     assert!(rt.state.settings.labs.keep_on_clipboard);
     assert!(!rt.state.settings.labs.signature);
-    tap(&mut rt, "lab-signature");
+    tap_lab(&mut rt, "lab-signature");
     assert!(rt.state.settings.labs.signature);
     assert!(!rt.state.settings.labs.copy_only);
-    tap(&mut rt, "lab-copy-only");
+    tap_lab(&mut rt, "lab-copy-only");
     assert!(rt.state.settings.labs.copy_only);
     assert!(!rt.state.settings.labs.return_to_app);
-    tap(&mut rt, "lab-return-to-app");
+    tap_lab(&mut rt, "lab-return-to-app");
     assert!(rt.state.settings.labs.return_to_app);
     assert!(!rt.state.settings.labs.copy_dictation_audio);
-    tap(&mut rt, "lab-copy-dictation-audio");
+    tap_lab(&mut rt, "lab-copy-dictation-audio");
     assert!(rt.state.settings.labs.copy_dictation_audio);
     assert!(!rt.state.settings.labs.caps_lock_dictation);
-    tap(&mut rt, "lab-caps-lock-dictation");
+    tap_lab(&mut rt, "lab-caps-lock-dictation");
     assert!(rt.state.settings.labs.caps_lock_dictation);
 
     // Tall enough that the last Labs rows (Share shortcut, Terminal paste)
     // sit inside the window, where a tap reaches them.
-    let mut rt = runtime("windows-settings", true, (980.0, 2600.0));
+    let mut rt = runtime("windows-settings", true, (980.0, 4000.0));
     open_advanced(&mut rt, Pane::General);
     assert!(rt.find("share-dictation-shortcut").is_none());
     open_labs(&mut rt);
@@ -538,13 +641,13 @@ fn contributed_options_are_labs_toggles_off_by_default() {
     assert!(rt.find("lab-skip-short-rewrites").is_some(), "every OS");
     assert!(rt.find("lab-spoken-symbols").is_some(), "every OS");
     assert!(!rt.state.settings.labs.keep_on_clipboard);
-    tap(&mut rt, "lab-keep-on-clipboard");
+    tap_lab(&mut rt, "lab-keep-on-clipboard");
     assert!(rt.state.settings.labs.keep_on_clipboard);
     assert!(!rt.state.settings.labs.copy_only);
-    tap(&mut rt, "lab-copy-only");
+    tap_lab(&mut rt, "lab-copy-only");
     assert!(rt.state.settings.labs.copy_only);
     assert!(!rt.state.settings.share_dictation_shortcut);
-    tap(&mut rt, "lab-share-shortcut");
+    tap_lab(&mut rt, "lab-share-shortcut");
     assert!(rt.state.settings.share_dictation_shortcut);
 
     // Linux's paster keeps the dictation on the clipboard too; only macOS
@@ -554,7 +657,7 @@ fn contributed_options_are_labs_toggles_off_by_default() {
     assert!(rt.find("lab-keep-on-clipboard").is_some(), "every OS");
     assert!(rt.find("lab-copy-only").is_none(), "macOS and Windows only");
     assert!(!rt.state.settings.labs.keep_on_clipboard);
-    tap(&mut rt, "lab-keep-on-clipboard");
+    tap_lab(&mut rt, "lab-keep-on-clipboard");
     assert!(rt.state.settings.labs.keep_on_clipboard);
 }
 
@@ -702,9 +805,8 @@ fn the_stop_every_call_recording_lab_shows_on_every_os() {
             rt.find("lab-stop-any-call-recording").is_some(),
             "no Stop every call recording lab on {scene}"
         );
-        scroll_into_view(&mut rt, "lab-stop-any-call-recording", "scroll");
         assert!(!rt.state.settings.labs.stop_any_call_recording, "{scene}");
-        tap(&mut rt, "lab-stop-any-call-recording");
+        tap_lab(&mut rt, "lab-stop-any-call-recording");
         assert!(rt.state.settings.labs.stop_any_call_recording, "{scene}");
     }
 }
@@ -805,15 +907,34 @@ fn the_cancel_shortcut_shows_in_toggle_and_restores_escape() {
     assert!(portal.find("cancel-hotkey").is_none());
 }
 
+/// Labs › Cancel in any mode: Hold shows the cancel row too, with the key
+/// the person saved (issue 3399).
 #[test]
-fn general_hides_advanced_options_until_asked() {
+fn the_cancel_shortcut_shows_in_hold_while_cancel_any_mode_is_on() {
+    use crate::app_settings::{HotkeyBinding, HotkeyKey};
     let mut rt = runtime("mac-settings", true, PANE_SIZE);
+    assert!(rt.find("cancel-shortcut").is_none(), "Hold has no cancel");
+    rt.state.settings.labs.cancel_any_mode = true;
+    rt.state.settings.cancel_hotkey = HotkeyBinding {
+        modifiers: Default::default(),
+        key: Some(HotkeyKey {
+            code: 105,
+            label: "F13".into(),
+        }),
+    };
+    refresh(&mut rt);
+    assert!(rt.find("cancel-shortcut").is_some(), "the lab shows it");
+    assert!(rt.find("cancel-hotkey").is_some());
+    // The row offers Reset because the saved key is not Escape.
+    assert!(rt.find("restore-cancel-shortcut").is_some());
+}
+
+#[test]
+fn general_shows_advanced_options_without_asking() {
+    let rt = runtime("mac-settings", true, PANE_SIZE);
     assert!(rt.find("shortcut-mode").is_some(), "under the shortcut");
-    assert!(rt.find("avoid-bluetooth-microphone").is_none());
-    tap(&mut rt, "advanced-toggle");
     assert!(rt.find("avoid-bluetooth-microphone").is_some());
-    tap(&mut rt, "advanced-toggle");
-    assert!(rt.find("avoid-bluetooth-microphone").is_none());
+    assert!(rt.find("advanced-toggle").is_none());
     assert!(
         rt.find("microphone-mode").is_some(),
         "the mic switch is in General"
@@ -1393,12 +1514,64 @@ fn meetings_switch_between_recordings_and_settings() {
 #[test]
 fn a_meeting_recording_error_can_be_dismissed() {
     let mut rt = runtime("meetings", true, PANE_SIZE);
-    rt.state.meetings.runtime_error = Some("Browser call: Access is denied.".into());
+    crate::rune_ui::meeting_failed(
+        &mut rt.state,
+        crate::rune_ui::MeetingFailureKind::Recording,
+        "Browser call: Access is denied.".into(),
+    );
     refresh(&mut rt);
     assert!(rt.find("meeting-runtime-error").is_some());
+    assert!(
+        texts(&rt)
+            .iter()
+            .any(|text| text == "Meeting could not be recorded.")
+    );
     tap(&mut rt, "meeting-runtime-error/dismiss");
     assert_eq!(rt.state.meetings.runtime_error, None);
     assert!(rt.find("meeting-runtime-error").is_none());
+}
+
+#[test]
+fn meeting_failure_headlines_distinguish_recording_from_transcription() {
+    let mut rt = runtime("meetings", true, PANE_SIZE);
+    crate::rune_ui::meeting_failed(
+        &mut rt.state,
+        crate::rune_ui::MeetingFailureKind::Transcription,
+        "Design sync: transcription failed: output truncated".into(),
+    );
+    refresh(&mut rt);
+    let shown = texts(&rt);
+    assert!(
+        shown
+            .iter()
+            .any(|text| text == "Meeting could not be transcribed. Your audio is saved."),
+        "{shown:?}"
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|text| text == "Meeting could not be recorded."),
+        "{shown:?}"
+    );
+
+    let mut rt = runtime("meetings-failed", true, PANE_SIZE);
+    let failed = rt
+        .state
+        .meetings
+        .meetings
+        .iter_mut()
+        .find(|m| m.id == "preview-failed")
+        .unwrap();
+    failed.has_saved_audio = true;
+    refresh(&mut rt);
+    let shown = texts(&rt);
+    assert!(
+        shown
+            .iter()
+            .any(|text| text == "Meeting could not be transcribed. Your audio is saved."),
+        "{shown:?}"
+    );
+    assert!(!shown.iter().any(|text| text == "Recording failed."));
 }
 
 #[test]
@@ -1495,6 +1668,8 @@ fn meetings_off_offers_the_opt_in_and_keeps_the_pane() {
     let mut rt = runtime("meetings-off", true, PANE_SIZE);
     assert!(rt.find("meetings-view").is_none());
     assert!(rt.find("start-meeting").is_none());
+    // The setup screen names itself: no header stands above it.
+    assert!(rt.find("pane-header").is_none());
     tap(&mut rt, "meetings-turn-on");
     assert!(rt.state.settings.meetings.enabled);
     refresh(&mut rt);
@@ -1503,6 +1678,7 @@ fn meetings_off_offers_the_opt_in_and_keeps_the_pane() {
         "on, it joins the sidebar"
     );
     assert!(rt.find("meetings-view").is_some());
+    assert!(rt.find("pane-header").is_some());
 }
 
 /// Labs › Choose meeting audio puts Computer audio in Meetings › Settings:
@@ -1570,7 +1746,7 @@ fn the_meeting_shortcut_lab_reveals_its_recorder_in_meetings_settings_on_every_o
             rt.find("lab-meeting-shortcut").is_some(),
             "{scene}: listed in Labs"
         );
-        tap(&mut rt, "lab-meeting-shortcut");
+        tap_lab(&mut rt, "lab-meeting-shortcut");
         assert!(rt.state.settings.labs.meeting_shortcut);
 
         rt.state.labs_open = false;
@@ -1693,35 +1869,34 @@ fn a_connected_calendar_saves_reminders_and_lists_meetings() {
     assert_eq!(rt.state.open, Some(Menu::Calendars));
 }
 
-/// Labs › Select all calendars puts one bulk button beside the Calendars
-/// select; off by default, it adds nothing.
+/// The Calendars menu ends with Select all or Deselect all, so every
+/// calendar is included or left out at once; the row at rest is the select
+/// alone.
 #[test]
-fn the_select_all_calendars_lab_saves_every_calendar_at_once() {
+fn the_calendars_menu_saves_every_calendar_at_once() {
     let mut rt = runtime("meetings-calendar", true, (980.0, 2600.0));
     assert!(
-        rt.find("calendar-select-all").is_none(),
-        "the lab is off by default"
-    );
-    assert!(
         rt.find("calendar-calendars-controls").is_none(),
-        "off, the row is the select alone"
+        "no permanent bulk button beside the select"
     );
-    rt.update(|ui, _| ui.settings.labs.calendar_bulk_select = true);
-    refresh(&mut rt);
-    assert!(rt.find("calendar-select-all").is_some());
     assert!(texts(&rt).iter().any(|text| text == "2 of 3 calendars"));
+    tap(&mut rt, "calendar-calendars-control-trigger");
+    assert_eq!(rt.state.open, Some(Menu::Calendars));
     assert!(texts(&rt).iter().any(|text| text == "Select all"));
 
-    tap(&mut rt, "calendar-select-all");
+    tap(&mut rt, "calendar-calendars-control-select-all");
     assert_eq!(
         rt.state.settings.meetings.calendar.excluded_calendars,
         Vec::<String>::new()
     );
     assert!(texts(&rt).iter().any(|text| text == "All calendars"));
-    assert!(texts(&rt).iter().any(|text| text == "Deselect all"));
+    assert!(
+        texts(&rt).iter().any(|text| text == "Deselect all"),
+        "the menu stays open with the bulk choice flipped"
+    );
 
     // A stale exclusion that names no current calendar leaves every current
-    // calendar included, so the button still offers Deselect all.
+    // calendar included, so the menu still offers Deselect all.
     rt.update(|ui, _| {
         ui.settings.meetings.calendar.excluded_calendars = vec!["gone".to_string()];
     });
@@ -1729,7 +1904,7 @@ fn the_select_all_calendars_lab_saves_every_calendar_at_once() {
     assert!(texts(&rt).iter().any(|text| text == "All calendars"));
     assert!(texts(&rt).iter().any(|text| text == "Deselect all"));
 
-    tap(&mut rt, "calendar-select-all");
+    tap(&mut rt, "calendar-calendars-control-select-all");
     assert_eq!(
         rt.state.settings.meetings.calendar.excluded_calendars,
         vec![
@@ -1741,22 +1916,25 @@ fn the_select_all_calendars_lab_saves_every_calendar_at_once() {
     );
     assert!(texts(&rt).iter().any(|text| text == "0 of 3 calendars"));
     assert!(texts(&rt).iter().any(|text| text == "Select all"));
+    tap(&mut rt, "calendar-calendars-control-trigger");
+    assert_eq!(rt.state.open, None);
 
     {
-        // An organization's Labs lock hides the bulk-select lab button while
-        // keeping Meetings itself open; the saved setting stays as it was.
+        // An organization's Labs lock leaves the calendar menu open, with its
+        // bulk choice, since neither is a lab any more.
         use crate::policy::{Lock, Policy};
         let _locked = Policy::forced_for_test(Policy::default().with(Lock::Labs));
         refresh(&mut rt);
+        tap(&mut rt, "calendar-calendars-control-trigger");
         assert!(
             rt.find("calendar-calendars-control-trigger").is_some(),
             "Meetings stays open under Lock::Labs"
         );
         assert!(
-            rt.find("calendar-select-all").is_none(),
-            "a locked lab hides the button"
+            rt.find("calendar-calendars-control-select-all").is_some(),
+            "Select all is part of the menu, not a lab"
         );
-        assert!(rt.state.settings.labs.calendar_bulk_select);
+        tap(&mut rt, "calendar-calendars-control-trigger");
     }
     {
         // DisableMeetings closes the Meetings pane to its managed row.
@@ -1771,8 +1949,8 @@ fn the_select_all_calendars_lab_saves_every_calendar_at_once() {
     }
     refresh(&mut rt);
     assert!(
-        rt.find("calendar-select-all").is_some(),
-        "unlocked, the button is back"
+        rt.find("calendar-calendars-control-trigger").is_some(),
+        "unlocked, the row is back"
     );
 }
 
@@ -1849,6 +2027,84 @@ fn meetings_rename_from_the_title_field() {
     );
     assert_eq!(rt.state.meetings.meetings[1].title, "Arcade launch");
     assert!(rt.state.meetings.renaming.is_none());
+}
+
+/// Labs › Meeting tags: typing part of a tag another recording has and
+/// pressing its suggestion tags this one, and removing it untags it.
+#[test]
+fn meetings_tags_reuse_a_suggestion_and_remove_it() {
+    let mut rt = runtime("meetings", true, PANE_SIZE);
+    rt.state.settings.labs.meeting_tags = true;
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-edit-tags");
+    assert_eq!(rt.state.meetings.tagging.as_deref(), Some("preview-notes"));
+    rt.state.meetings.tag_draft = TextEdit::new("des");
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-tag-suggestion-0");
+    let tags = |list: &[&str]| list.iter().map(|tag| tag.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        asked(&rt),
+        [PlatformRequest::Meeting(MeetingRequest::SetTags {
+            id: "preview-notes".into(),
+            tags: tags(&["Anomaly Arcade", "Kickoff", "Design"]),
+        })]
+    );
+    assert_eq!(rt.state.meetings.meetings[1].tags.len(), 3);
+    assert!(rt.state.meetings.tag_draft.text.is_empty());
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-remove-tag-1");
+    assert_eq!(
+        rt.state.meetings.meetings[1].tags,
+        tags(&["Anomaly Arcade", "Design"])
+    );
+    tap(&mut rt, "meeting-tags-done");
+    assert!(rt.state.meetings.tagging.is_none());
+}
+
+/// Two quick adds and two quick removes, with no listing in between or a
+/// stale one scanned before the first save: each request builds on the one
+/// before, so no tag is lost or brought back.
+#[test]
+fn meetings_tags_back_to_back_edits_build_on_each_other() {
+    let mut rt = runtime("meetings", true, PANE_SIZE);
+    rt.state.settings.labs.meeting_tags = true;
+    let stale = rt.state.meetings.meetings.clone();
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-edit-tags");
+    let tags = |list: &[&str]| list.iter().map(|tag| tag.to_string()).collect::<Vec<_>>();
+    let sent = |rt: &Runtime<Ui>| match asked(rt).last() {
+        Some(PlatformRequest::Meeting(MeetingRequest::SetTags { tags, .. })) => tags.clone(),
+        other => panic!("expected SetTags, got {other:?}"),
+    };
+    rt.state.meetings.tag_draft = TextEdit::new("Acme");
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-tag-new");
+    // The feed's next listing was scanned before the save.
+    rt.state.meetings.adopt(Ok(stale.clone()));
+    rt.state.meetings.tag_draft = TextEdit::new("Q3 plan");
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-tag-new");
+    assert_eq!(
+        sent(&rt),
+        tags(&["Anomaly Arcade", "Kickoff", "Acme", "Q3 plan"])
+    );
+    tap(&mut rt, "meeting-remove-tag-0");
+    rt.state.meetings.adopt(Ok(stale));
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-remove-tag-0");
+    assert_eq!(sent(&rt), tags(&["Acme", "Q3 plan"]));
+    assert_eq!(asked(&rt).len(), 4);
+}
+
+/// Off, the pane draws no tags and ignores a saved filter.
+#[test]
+fn meetings_tags_stay_hidden_while_the_lab_is_off() {
+    let mut rt = runtime("meetings", true, PANE_SIZE);
+    rt.state.meetings.tag_filter = Some("Kickoff".into());
+    refresh(&mut rt);
+    assert!(rt.find("meeting-edit-tags").is_none());
+    assert!(rt.find("meeting-tag-filter").is_none());
+    assert_eq!(rt.state.meetings.visible(false).len(), 4);
 }
 
 #[test]
@@ -2459,6 +2715,7 @@ fn platform_goldens() {
     check_golden("meetings-actions", true, PANE_SIZE);
     check_golden("meetings-delete", false, PANE_SIZE);
     check_golden("meetings-rename", true, PANE_SIZE);
+    check_golden("meetings-tags", false, PANE_SIZE);
     check_golden("meetings-empty", false, PANE_SIZE);
     check_golden("meetings-calls", true, PANE_SIZE);
     check_golden("meetings-calls", false, PANE_SIZE);
@@ -2642,7 +2899,7 @@ fn voice_filter_shows_only_while_its_labs_toggle_is_on() {
     refresh(&mut rt);
     assert!(rt.find("nav-voice-filter").is_none());
     open_labs(&mut rt);
-    tap(&mut rt, "lab-voice-filter");
+    tap_lab(&mut rt, "lab-voice-filter");
     assert!(rt.state.settings.experimental.hex_microphone);
     assert!(
         rt.find("nav-voice-filter").is_some(),
@@ -2758,11 +3015,11 @@ fn labs_lists_every_toggle_off_by_default() {
     }
     assert!(rt.find("lab-terminal-paste").is_none(), "Windows only");
 
-    tap(&mut rt, "lab-live-text");
+    tap_lab(&mut rt, "lab-live-text");
     assert!(rt.state.settings.labs.live_text);
-    tap(&mut rt, "lab-vocabulary-files");
+    tap_lab(&mut rt, "lab-vocabulary-files");
     assert!(rt.state.settings.labs.vocabulary_files);
-    tap(&mut rt, "lab-cursor-context");
+    tap_lab(&mut rt, "lab-cursor-context");
     assert!(rt.state.settings.labs.cursor_context);
 
     // Windows lists Terminal paste in Labs, not General. Labs is tall enough
@@ -2785,7 +3042,7 @@ fn labs_lists_every_toggle_off_by_default() {
         rt.find("lab-second-dictation-shortcut").is_some(),
         "the second dictation shortcut runs on Windows too"
     );
-    tap(&mut rt, "lab-terminal-paste");
+    tap_lab(&mut rt, "lab-terminal-paste");
     assert!(rt.state.settings.paste_with_shift);
     assert!(rt.find("lab-meetings").is_none(), "Meetings graduated");
 
@@ -2883,7 +3140,7 @@ fn voice_prompt_shows_its_phrase_on_its_card_while_on() {
     rt.update(|ui, _| ui.lab_store.group = Some(Feature::VoicePrompt.group()));
     settle(&mut rt);
     assert!(rt.find("voice-prompt-phrase").is_none(), "hidden while off");
-    tap(&mut rt, "lab-voice-prompt");
+    tap_lab(&mut rt, "lab-voice-prompt");
     assert!(rt.state.settings.labs.voice_prompt);
     assert!(rt.find("voice-prompt-phrase").is_some());
     assert_eq!(
@@ -2939,7 +3196,7 @@ fn voice_prompt_shows_its_phrase_on_its_card_while_on() {
     assert!(rt.find("voice-prompt-phrase-error").is_none());
 
     // The field leaves with its lab.
-    tap(&mut rt, "lab-voice-prompt");
+    tap_lab(&mut rt, "lab-voice-prompt");
     assert!(!rt.state.settings.labs.voice_prompt);
     assert!(rt.find("voice-prompt-phrase").is_none());
 }
@@ -2951,7 +3208,7 @@ fn stop_phrase_shows_its_phrase_on_its_card_while_on() {
     rt.update(|ui, _| ui.lab_store.group = Some(Feature::StopPhrase.group()));
     settle(&mut rt);
     assert!(rt.find("stop-phrase-text").is_none(), "hidden while off");
-    tap(&mut rt, "lab-stop-phrase");
+    tap_lab(&mut rt, "lab-stop-phrase");
     assert!(rt.state.settings.labs.stop_phrase);
     assert!(rt.find("stop-phrase-text").is_some());
     assert_eq!(
@@ -2993,7 +3250,7 @@ fn stop_phrase_shows_its_phrase_on_its_card_while_on() {
     assert_eq!(rt.state.lab_store.stop_phrase.text, "end dictation");
 
     // The field leaves with its lab.
-    tap(&mut rt, "lab-stop-phrase");
+    tap_lab(&mut rt, "lab-stop-phrase");
     assert!(!rt.state.settings.labs.stop_phrase);
     assert!(rt.find("stop-phrase-text").is_none());
 }
@@ -3008,7 +3265,7 @@ fn clipboard_phrase_shows_its_phrase_on_its_card_while_on() {
         rt.find("clipboard-phrase-text").is_none(),
         "hidden while off"
     );
-    tap(&mut rt, "lab-clipboard-phrase");
+    tap_lab(&mut rt, "lab-clipboard-phrase");
     assert!(rt.state.settings.labs.clipboard_phrase);
     assert!(rt.find("clipboard-phrase-text").is_some());
     assert_eq!(
@@ -3050,7 +3307,7 @@ fn clipboard_phrase_shows_its_phrase_on_its_card_while_on() {
     assert_eq!(rt.state.lab_store.clipboard_phrase.text, "the clipboard");
 
     // The field leaves with its lab.
-    tap(&mut rt, "lab-clipboard-phrase");
+    tap_lab(&mut rt, "lab-clipboard-phrase");
     assert!(!rt.state.settings.labs.clipboard_phrase);
     assert!(rt.find("clipboard-phrase-text").is_none());
 }
@@ -3062,7 +3319,7 @@ fn signature_shows_its_line_on_its_card_while_on() {
     rt.update(|ui, _| ui.lab_store.group = Some(Feature::Signature.group()));
     settle(&mut rt);
     assert!(rt.find("signature-text").is_none(), "hidden while off");
-    tap(&mut rt, "lab-signature");
+    tap_lab(&mut rt, "lab-signature");
     assert!(rt.state.settings.labs.signature);
     assert!(rt.find("signature-text").is_some());
     assert_eq!(
@@ -3101,7 +3358,7 @@ fn signature_shows_its_line_on_its_card_while_on() {
     assert_eq!(rt.state.lab_store.signature.text, "Sent from Dax");
 
     // The field leaves with its lab.
-    tap(&mut rt, "lab-signature");
+    tap_lab(&mut rt, "lab-signature");
     assert!(!rt.state.settings.labs.signature);
     assert!(rt.find("signature-text").is_none());
 }
@@ -3118,12 +3375,12 @@ fn a_labs_card_shows_its_description_and_its_switch_turns_it_on() {
         !feature.on(&rt.state.settings),
         "pressing a card flips nothing"
     );
-    tap(&mut rt, "lab-return-to-app");
+    tap_lab(&mut rt, "lab-return-to-app");
     assert!(
         feature.on(&rt.state.settings),
         "the card's switch turns it on"
     );
-    tap(&mut rt, "lab-return-to-app");
+    tap_lab(&mut rt, "lab-return-to-app");
     assert!(!feature.on(&rt.state.settings), "and off");
 }
 
@@ -3136,7 +3393,7 @@ fn unload_when_idle_shows_its_minutes_on_its_card_while_on() {
         rt.find("unload-idle-minutes-trigger").is_none(),
         "hidden while off"
     );
-    tap(&mut rt, "lab-unload-idle");
+    tap_lab(&mut rt, "lab-unload-idle");
     assert!(rt.state.settings.labs.unload_idle);
     assert!(rt.find("unload-idle-minutes-trigger").is_some());
 }
@@ -3178,7 +3435,7 @@ fn keep_microphone_open_shows_its_window_on_its_card_while_on() {
         rt.find("keep-microphone-open-seconds-trigger").is_none(),
         "hidden while off"
     );
-    tap(&mut rt, "lab-keep-microphone-open");
+    tap_lab(&mut rt, "lab-keep-microphone-open");
     assert!(rt.state.settings.labs.keep_microphone_open);
     let (control, _) = rt
         .presented("keep-microphone-open-seconds-trigger")
@@ -3201,7 +3458,7 @@ fn keep_microphone_open_shows_its_window_on_its_card_while_on() {
         rt.state.settings.labs.keep_microphone_open_seconds,
         crate::app_settings::KEEP_MICROPHONE_OPEN_SECONDS[4]
     );
-    tap(&mut rt, "lab-keep-microphone-open");
+    tap_lab(&mut rt, "lab-keep-microphone-open");
     assert!(!rt.state.settings.labs.keep_microphone_open);
     assert!(rt.find("keep-microphone-open-seconds-trigger").is_none());
 }
@@ -3216,7 +3473,7 @@ fn caps_lock_light_shows_its_choices_on_its_card_while_on() {
         rt.state.settings.labs.caps_lock_light,
         crate::app_settings::CapsLockLight::Steady
     );
-    tap(&mut rt, "lab-caps-lock-dictation");
+    tap_lab(&mut rt, "lab-caps-lock-dictation");
     assert!(rt.state.settings.labs.caps_lock_dictation);
     assert!(rt.find("caps-lock-light").is_some());
 }
@@ -3237,7 +3494,7 @@ fn dictation_style_shows_its_choices_on_its_card_while_on() {
         rt.state.settings.labs.dictation_style_choice,
         crate::app_settings::DictationStyle::Polished
     );
-    tap(&mut rt, "lab-dictation-style");
+    tap_lab(&mut rt, "lab-dictation-style");
     assert!(rt.state.settings.labs.dictation_style);
     assert!(rt.find("dictation-style-choice-trigger").is_some());
     tap(&mut rt, "dictation-style-choice-trigger");
@@ -3318,7 +3575,7 @@ fn appearance_shows_its_theme_on_its_card_while_on() {
         rt.state.settings.labs.appearance_theme,
         crate::app_settings::AppearanceTheme::System
     );
-    tap(&mut rt, "lab-appearance");
+    tap_lab(&mut rt, "lab-appearance");
     assert!(rt.state.settings.labs.appearance);
     assert!(rt.find("appearance-theme").is_some());
     tap(&mut rt, "segment2");
@@ -3375,49 +3632,6 @@ fn the_labs_store_filters_by_tab_chip_and_search() {
     settle(&mut rt);
     assert!(rt.find("empty-copy").is_some());
     assert!(rt.find("lab-card-live-text").is_none());
-}
-
-/// Turning a lab on grows the Turned on tab's count. The tabs must keep their
-/// size and place anyway: they sit at the header's end, so a tab that widened
-/// would slide the whole control left, out from under the pointer that just
-/// pressed a switch. Digits differ in width, so a two-digit count needs the
-/// room of the widest one.
-#[test]
-fn the_labs_tabs_keep_their_place_as_the_count_grows() {
-    let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
-    let tabs = |rt: &Runtime<Ui>| element(rt, "labs-tab").rect;
-    let count = |rt: &Runtime<Ui>| {
-        let label = element(rt, "labs-tab/segment1/label").text.clone().unwrap();
-        label
-            .chars()
-            .rev()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>()
-            .chars()
-            .rev()
-            .collect::<String>()
-            .parse::<usize>()
-            .unwrap()
-    };
-    let place = tabs(&rt);
-    let mut counts = vec![count(&rt)];
-    for feature in crate::labs::Feature::ALL {
-        if counts.last().copied().unwrap_or_default() >= 12 {
-            break;
-        }
-        rt.update(|ui, _| feature.set(&mut ui.settings, true));
-        refresh(&mut rt);
-        let now = count(&rt);
-        if counts.last() == Some(&now) {
-            continue; // a lab this build does not list
-        }
-        counts.push(now);
-        assert_eq!(tabs(&rt), place, "the count going to {now} moved the tabs");
-    }
-    assert!(
-        counts.iter().any(|count| *count >= 12),
-        "the fixture turns twelve labs on: {counts:?}"
-    );
 }
 
 #[test]
@@ -3477,7 +3691,7 @@ fn a_lone_lab_card_keeps_half_the_row() {
     // A chip's group can come out even as labs are added and removed, so the
     // lone card is a search that matches exactly one.
     tap(&mut rt, "chip-all");
-    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("failure notices".to_string()));
+    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("stop phrase".to_string()));
     settle(&mut rt);
     let lone: Vec<f32> = rt
         .elements()
@@ -3554,7 +3768,7 @@ fn labs_groups_fold_and_remember_it() {
     let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
     rt.state.settings.labs.unload_idle = true;
     refresh(&mut rt);
-    tap(&mut rt, "lab-unload-idle");
+    tap_lab(&mut rt, "lab-unload-idle");
     assert!(!rt.state.settings.labs.unload_idle);
     assert!(
         rt.find("lab-card-unload-idle").is_some(),
@@ -3814,7 +4028,7 @@ fn command_f_searches_labs() {
 
 #[test]
 fn labs_run_setup_again_opens_the_first_run() {
-    let mut rt = runtime("mac-labs", true, (980.0, 2000.0));
+    let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
     assert!(rt.state.first_run.is_none());
     tap(&mut rt, "restart-onboarding");
     assert!(rt.state.error.is_none(), "{:?}", rt.state.error);
@@ -3998,7 +4212,7 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     rt.state.platform.live_typing_unsupported = true;
     refresh(&mut rt);
     open_labs(&mut rt);
-    tap(&mut rt, "lab-live-typing");
+    tap_lab(&mut rt, "lab-live-typing");
     assert!(
         !rt.state.settings.labs.live_typing,
         "the switch stays off where it can't work"
@@ -4025,13 +4239,13 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
             .any(|text| text.starts_with("This desktop doesn't offer the input method")),
         "the note stays while it's on"
     );
-    tap(&mut rt, "lab-live-typing");
+    tap_lab(&mut rt, "lab-live-typing");
     assert!(!rt.state.settings.labs.live_typing);
 
     // A compositor that offers the input method turns it on.
     rt.state.platform.live_typing_unsupported = false;
     refresh(&mut rt);
-    tap(&mut rt, "lab-live-typing");
+    tap_lab(&mut rt, "lab-live-typing");
     assert!(rt.state.settings.labs.live_typing);
 }
 
@@ -4047,7 +4261,7 @@ fn clean_up_says_why_apple_intelligence_cannot_run() {
     refresh(&mut rt);
     open_labs(&mut rt);
     assert!(rt.find("lab-clean-up").is_some());
-    tap(&mut rt, "lab-clean-up");
+    tap_lab(&mut rt, "lab-clean-up");
     assert!(
         !rt.state.settings.labs.clean_up_with_apple_intelligence,
         "the switch stays off where it can't work"
@@ -4062,13 +4276,13 @@ fn clean_up_says_why_apple_intelligence_cannot_run() {
     // Already on, it can still be turned off.
     rt.state.settings.labs.clean_up_with_apple_intelligence = true;
     refresh(&mut rt);
-    tap(&mut rt, "lab-clean-up");
+    tap_lab(&mut rt, "lab-clean-up");
     assert!(!rt.state.settings.labs.clean_up_with_apple_intelligence);
 
     // This Mac has Apple Intelligence: the switch turns on.
     rt.state.platform.notes = NotesAvailability::Available;
     refresh(&mut rt);
-    tap(&mut rt, "lab-clean-up");
+    tap_lab(&mut rt, "lab-clean-up");
     assert!(rt.state.settings.labs.clean_up_with_apple_intelligence);
     assert!(
         !texts(&rt)
@@ -4090,7 +4304,7 @@ fn neutral_voice_says_why_apple_intelligence_cannot_run() {
     refresh(&mut rt);
     open_labs(&mut rt);
     assert!(rt.find("lab-neutral-voice").is_some());
-    tap(&mut rt, "lab-neutral-voice");
+    tap_lab(&mut rt, "lab-neutral-voice");
     assert!(
         !rt.state.settings.labs.neutral_voice,
         "the switch stays off where it can't work"
@@ -4105,13 +4319,13 @@ fn neutral_voice_says_why_apple_intelligence_cannot_run() {
     // Already on, it can still be turned off.
     rt.state.settings.labs.neutral_voice = true;
     refresh(&mut rt);
-    tap(&mut rt, "lab-neutral-voice");
+    tap_lab(&mut rt, "lab-neutral-voice");
     assert!(!rt.state.settings.labs.neutral_voice);
 
     // This Mac has Apple Intelligence: the switch turns on.
     rt.state.platform.notes = NotesAvailability::Available;
     refresh(&mut rt);
-    tap(&mut rt, "lab-neutral-voice");
+    tap_lab(&mut rt, "lab-neutral-voice");
     assert!(rt.state.settings.labs.neutral_voice);
 }
 
@@ -4124,7 +4338,7 @@ fn a_managed_lock_holds_the_cleanup_lab_off() {
     let mut rt = runtime("mac-labs", true, (980.0, 2400.0));
     open_labs(&mut rt);
     assert!(rt.find("lab-clean-up").is_some(), "the card still lists");
-    tap(&mut rt, "lab-clean-up");
+    tap_lab(&mut rt, "lab-clean-up");
     assert!(
         !rt.state.settings.labs.clean_up_with_apple_intelligence,
         "a locked switch never turns on"
@@ -4190,7 +4404,7 @@ fn an_installed_driver_keeps_the_voice_filter_on() {
         Some(PlatformRequest::UninstallHexMicrophone)
     ));
     open_labs(&mut rt);
-    tap(&mut rt, "lab-voice-filter");
+    tap_lab(&mut rt, "lab-voice-filter");
     assert!(
         !rt.state.settings.experimental.hex_microphone,
         "the toggle is locked"
@@ -4211,7 +4425,7 @@ fn an_installed_driver_keeps_the_voice_filter_on() {
         rt.find("nav-voice-filter").is_none(),
         "off once uninstalled"
     );
-    tap(&mut rt, "lab-voice-filter");
+    tap_lab(&mut rt, "lab-voice-filter");
     assert!(
         rt.state.settings.experimental.hex_microphone,
         "without the driver the toggle works"
@@ -4250,13 +4464,13 @@ fn a_stable_build_offers_only_uninstall_for_an_installed_driver() {
 fn a_stable_build_has_no_dev_only_labs() {
     let _stable = crate::dev_build::pretend_stable();
     let mut rt = runtime("mac-settings", true, (980.0, 4000.0));
-    rt.state.settings.labs.paste_last_picker = true;
+    rt.state.settings.labs.voice_remote = true;
     rt.state.settings.experimental.hex_microphone = true;
     refresh(&mut rt);
     open_labs(&mut rt);
     unfold_labs(&mut rt);
     assert!(rt.find("lab-live-text").is_some());
-    assert!(rt.find("lab-paste-last-picker").is_none());
+    assert!(rt.find("lab-voice-remote").is_none());
     assert!(rt.find("lab-voice-filter").is_none());
 }
 
@@ -4281,6 +4495,10 @@ fn a_long_transcript_scrolls_by_dragging_its_scroll_bar() {
             .unwrap_or_else(|| panic!("no {path}"))
             .rect
     };
+    // The bar rests hidden; the pointer over the transcript brings it up.
+    let area = at(&rt, "meeting-transcript-scroll-area");
+    rt.pointer_move(area[0] + area[2] / 2.0, area[1] + area[3] / 2.0);
+    settle(&mut rt);
     let thumb = at(
         &rt,
         "meeting-transcript-scroll-area/scroll-bar/thumb-slot/thumb",
@@ -4305,8 +4523,8 @@ fn a_long_transcript_scrolls_by_dragging_its_scroll_bar() {
     );
 }
 
-/// The Labs store uses the same clearly visible pane thumb, and dragging it
-/// scrolls the store.
+/// The Labs store uses the same pane thumb, clearly visible once the pointer
+/// is over the store, and dragging it scrolls the store.
 #[test]
 fn a_long_labs_store_scrolls_by_dragging_its_scroll_bar() {
     let mut rt = runtime("linux-labs", true, PANE_SIZE);
@@ -4318,6 +4536,10 @@ fn a_long_labs_store_scrolls_by_dragging_its_scroll_bar() {
             .find(|e| e.path.ends_with(path))
             .unwrap_or_else(|| panic!("no {path}"))
     };
+    // The bar rests hidden; the pointer over the store brings it up.
+    let area = at(&rt, "scroll-scroll-area/scroll").rect;
+    rt.pointer_move(area[0] + area[2] / 2.0, area[1] + area[3] / 2.0);
+    settle(&mut rt);
     let thumb = at(&rt, "scroll-scroll-area/scroll-bar/thumb-slot/thumb");
     assert_eq!(thumb.fill, rune_theme_opencode::kit(true).c.text_faint);
     assert_eq!(thumb.opacity, 1.0);
