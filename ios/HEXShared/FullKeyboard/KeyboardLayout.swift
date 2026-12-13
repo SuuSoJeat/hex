@@ -1167,7 +1167,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
         // Row 4: 123/ABC, globe?, emoji?, space, field extras (@ . / . /), Hex, return.
         // With Dvorak punctuation on row 1, web search needs no `.` beside space and takes the
         // plain text bottom row; URL and email keep `/` and `@` without a second `.`.
-        let layoutField: KeyboardFieldKind = field.isNumberPad || (punctuation && field == .webSearch) ? .text : field
+        let layoutField: KeyboardFieldKind = field.isNumberPad || (punctuationRow && field == .webSearch) ? .text : field
         // Apple's portrait bottom row stands on row 3's letter columns: an iPhone's, the Duo
         // unfolded upright's, and the joined one's. On a 40 pt-tall one the emoji key takes only
         // the middle of its keycap, as Apple's does; the Duo unfolded and turned is 41.7 pt tall
