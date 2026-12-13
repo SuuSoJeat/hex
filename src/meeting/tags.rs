@@ -141,7 +141,8 @@ pub(super) fn apply_frontmatter(markdown: &str, tags: &[String]) -> String {
         }
         in_tags = false;
         if let Some(value) = line.strip_prefix("tags:") {
-            in_tags = value.trim().is_empty();
+            let value = value.trim();
+            in_tags = value.is_empty() || value.starts_with('#');
             if !tags.is_empty() && !placed {
                 kept.push_str(&tags_block(tags));
                 placed = true;
@@ -225,6 +226,19 @@ mod tests {
         assert_eq!(
             apply_frontmatter(untagged, &tags(&["c"])),
             "---\nauthor: me\ntags:\n  - \"c\"\n---\n# Call\n"
+        );
+    }
+
+    #[test]
+    fn comments_on_a_tags_header_do_not_keep_the_old_list() {
+        let doc = "---\nauthor: me\ntags: # labels\n  - old\nstatus: done\n---\n# Call\n";
+        assert_eq!(
+            apply_frontmatter(doc, &tags(&["Acme"])),
+            "---\nauthor: me\ntags:\n  - \"Acme\"\nstatus: done\n---\n# Call\n"
+        );
+        assert_eq!(
+            apply_frontmatter(doc, &[]),
+            "---\nauthor: me\nstatus: done\n---\n# Call\n"
         );
     }
 
