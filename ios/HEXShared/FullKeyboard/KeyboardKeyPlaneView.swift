@@ -57,6 +57,7 @@ final class KeyboardKeyPlaneView: UIView {
     private var lastDrawnLayoutRevision = -1
     private var lastDrawnLayer: KeyboardLayer?
     private var lastDrawnUppercase = false
+    private var lastDrawnKhmerismCoengLayer = false
     private var lastDrawnShift = ShiftStateMachine()
     private var lastDrawnPressed: Set<KeyKind> = []
     private var lastDrawnHideGlyphs = false
@@ -112,6 +113,7 @@ final class KeyboardKeyPlaneView: UIView {
         lastDrawnLayoutRevision = engine.layoutRevision
         lastDrawnLayer = layout.layer
         lastDrawnUppercase = engine.keycapsUppercase
+        lastDrawnKhmerismCoengLayer = engine.showsKhmerismCoengLayer
         lastDrawnShift = engine.shift
         lastDrawnHideGlyphs = hideGlyphs
         let glyphAlpha = currentGlyphAlpha()
@@ -855,6 +857,7 @@ final class KeyboardKeyPlaneView: UIView {
         guard lastDrawnLayoutRevision == engine.layoutRevision,
               lastDrawnLayer == layout.layer,
               lastDrawnUppercase == engine.keycapsUppercase,
+              lastDrawnKhmerismCoengLayer == engine.showsKhmerismCoengLayer,
               lastDrawnShift == engine.shift,
               lastDrawnHideGlyphs == hideGlyphs,
               glyphFade == nil,

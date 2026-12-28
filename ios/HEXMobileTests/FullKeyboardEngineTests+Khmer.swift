@@ -366,6 +366,35 @@ extension FullKeyboardEngineTests {
         XCTAssertEqual(engine.keycapLabel(for: coengKey), "\u{17D2}")
     }
 
+    func testKhmerismCoengInvalidatesThePaintedKeycapsInBothDirections() throws {
+        useKhmerism()
+        let plane = KeyboardKeyPlaneView(engine: engine)
+        plane.frame = CGRect(x: 0, y: 0, width: engine.layout.width, height: engine.layout.totalHeight)
+        engine.onChange = { [weak plane] in plane?.invalidateChanges() }
+        let vowel = try XCTUnwrap(engine.layout.key(.character("ោ")))
+
+        func paintedVowel() -> Data? {
+            plane.layer.displayIfNeeded()
+            return UIGraphicsImageRenderer(size: vowel.frame.size).pngData { context in
+                context.cgContext.translateBy(x: -vowel.frame.minX, y: -vowel.frame.minY)
+                plane.layer.render(in: context.cgContext)
+            }
+        }
+
+        tap(.character("ក"))
+        let before = paintedVowel()
+        XCTAssertEqual(engine.keycapLabel(for: vowel), "ោ")
+
+        tap(.character("្"))
+        XCTAssertEqual(engine.keycapLabel(for: vowel), "ថ")
+        let promoted = paintedVowel()
+        XCTAssertNotEqual(promoted, before)
+
+        tap(vowel.kind)
+        XCTAssertEqual(engine.keycapLabel(for: vowel), "ោ")
+        XCTAssertEqual(paintedVowel(), before)
+    }
+
     func testKhmerismCoengHoldTypesTheOriginalKeyOrExistingAlternate() throws {
         useKhmerism()
         let coeng = KeyKind.character("\u{17D2}")
