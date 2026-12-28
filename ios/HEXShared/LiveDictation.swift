@@ -99,6 +99,12 @@ final class LiveDictationText: ObservableObject {
     /// Whether Type as I speak could type in the field the keyboard is in now (`KeyboardLiveTyping`).
     var fieldTakesTyping: () -> Bool = { true }
 
+    /// Both direct and app-managed keyboard captures use the same field checks.
+    func begin(settings: LiveDictationSettings, translating: Bool, hasPendingDraft: Bool = false) {
+        let mode = settings.liveWords(translating: translating, fieldTakesTyping: !hasPendingDraft && fieldTakesTyping())
+        begin(showsPreview: mode.showsPreview, typesIntoField: mode.typesIntoField)
+    }
+
     /// A source started: the preview shows, empty until the first words.
     func begin(showsPreview: Bool, typesIntoField: Bool) {
         self.showsPreview = showsPreview

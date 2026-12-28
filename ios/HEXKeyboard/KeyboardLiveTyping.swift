@@ -38,7 +38,7 @@ final class KeyboardLiveTyping {
     /// words again well within it.
     static let sendConfirmation: TimeInterval = 0.3
     private var heard = ""
-    private var confirming = false
+    private(set) var confirming = false
     private var pendingSendWork: DispatchWorkItem?
 
     init(target: KeyboardTextTarget) {

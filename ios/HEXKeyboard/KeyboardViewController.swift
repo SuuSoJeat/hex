@@ -9,6 +9,7 @@ final class KeyboardViewController: UIInputViewController {
     private let localDictation = KeyboardLocalDictation()
     private weak var processingLabel: UILabel?
     private var warmPreviewJob: String?
+    private var sentWarmJob: String?
     private var pollTimer: Timer?
     private var coldStartJobID = UUID().uuidString
     private var lastURLRefreshBucket: Int = 0
@@ -288,6 +289,10 @@ final class KeyboardViewController: UIInputViewController {
         closeBarEmojiPanel()
         // A dictation under way finishes without the keyboard, and the next one delivers it.
         liveTyping.keyboardWillHide()
+        if warmPreviewJob != nil {
+            warmPreviewJob = nil
+            viewModel.liveText.end()
+        }
         localDictation.keyboardWillHide()
         endTypingLogSession(reason: "disappear", settleDictation: editContext)
         pollTimer?.invalidate()
@@ -581,7 +586,16 @@ final class KeyboardViewController: UIInputViewController {
             recordClipboardDictationIfEnabled(sent.typed)
         }
         fullKeyboard?.hideUndo()
-        localDictation.releaseSend(sent: true)
+        if let job = warmPreviewJob {
+            // The app cannot split its audio at the keyboard's Send boundary.
+            // End this capture and suppress a final result racing the cancel.
+            sentWarmJob = job
+            warmPreviewJob = nil
+            viewModel.liveText.end()
+            bridge.send(.cancel, jobID: job)
+        } else {
+            localDictation.releaseSend(sent: true)
+        }
     }
 
     /// A return key labelled Send ends the dictation's edit window: what is there is sent.
@@ -672,6 +686,10 @@ final class KeyboardViewController: UIInputViewController {
         launchWork.forEach { $0.cancel() }
         launchWork = []
         liveTyping.keyboardWillHide()
+        if warmPreviewJob != nil {
+            warmPreviewJob = nil
+            viewModel.liveText.end()
+        }
         localDictation.keyboardWillHide()
         endTypingLogSession(reason: "superseded", settleDictation: nil)
         pollTimer?.invalidate()
@@ -1052,17 +1070,21 @@ final class KeyboardViewController: UIInputViewController {
         } else if isShown, appSnapshot.isAvailable(at: now), appSnapshot.state == .recording,
                   let job = appSnapshot.jobID, let words = appSnapshot.preview,
                   LiveDictationSettings().wantsLiveWords {
-            // The app owns the recording. Keep tentative text out of the field
-            // because the keyboard cannot restart the app's capture on Send.
-            if warmPreviewJob != job {
-                warmPreviewJob = job
-                viewModel.liveText.begin(showsPreview: true, typesIntoField: false)
+            if job != sentWarmJob {
+                if warmPreviewJob != job {
+                    warmPreviewJob = job
+                    let settings = LiveDictationSettings()
+                    viewModel.liveText.begin(
+                        settings: settings,
+                        translating: DictationTranslationSettings().isEnabled,
+                        hasPendingDraft: settings.leftover != nil
+                    )
+                    settings.note(viewModel.liveText.typesIntoField ? "App · Live words into field" : "App · Live words in bar")
+                }
+                viewModel.liveText.update(LiveTranscript(settled: words))
             }
-            viewModel.liveText.update(LiveTranscript(settled: words))
-        } else if warmPreviewJob != nil && (appSnapshot.state != .transcribing || !appSnapshot.isAvailable(at: now)) {
-            warmPreviewJob = nil
-            viewModel.liveText.end()
         }
+        let awaitingSend = warmPreviewJob != nil && liveTyping.confirming
         if let timeline = warmStartTimeline, timeline.observe(snap, now: now) { warmStartTimeline = nil }
         var insertedResult = false
 
@@ -1074,12 +1096,19 @@ final class KeyboardViewController: UIInputViewController {
             if let localSnapshot, insertResult(of: localSnapshot, source: "keyboard", now: now) {
                 insertedResult = true
             }
-            if insertResult(of: appSnapshot, source: "app", now: now) {
+            if !awaitingSend, appSnapshot.resultID != sentWarmJob, insertResult(of: appSnapshot, source: "app", now: now) {
                 insertedResult = true
             }
             if insertHeldDictation(now: now) {
                 insertedResult = true
             }
+        }
+        // Give handOver() the live draft before ending the subscription.
+        if let job = warmPreviewJob, !awaitingSend,
+           appSnapshot.jobID != job || !appSnapshot.isAvailable(at: now) ||
+            (appSnapshot.state != .recording && appSnapshot.state != .transcribing) {
+            warmPreviewJob = nil
+            viewModel.liveText.end()
         }
         if insertedResult {
             coldStartJobID = UUID().uuidString
@@ -1202,7 +1231,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         if offer == nil, !app.hasDeliverableResult(at: now), app.hasOfferableResult(at: now),
-           let id = app.resultID, let text = app.transcript, bridge.lastInsertedResultID != id {
+           let id = app.resultID, id != sentWarmJob, let text = app.transcript, bridge.lastInsertedResultID != id {
             offer = OfferedDictation(id: id, text: text, heard: app.heard, held: false)
         }
         if offer?.id != offeredDictation?.id { viewModel.showStoppedNote(offer?.held == true ? bridge.heldDictation?.stoppedAfter : nil) }

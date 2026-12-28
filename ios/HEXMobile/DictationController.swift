@@ -829,7 +829,8 @@ final class DictationController {
                 self.recordingDuration = 0
                 self.transcript = formatted
                 self.transcriptProcessing = stages.processing
-                let resultID = UUID().uuidString
+                // Match the draft's job so a Send racing Stop can suppress its late result.
+                let resultID = keyboardJobID ?? UUID().uuidString
                 OpenAICleanup.record(stages.processing, id: resultID)
                 if keyboardJobID == nil && !formatted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     self.keyboardBridge.recordSuccessfulDictation()
