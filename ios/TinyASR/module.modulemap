@@ -1,0 +1,5 @@
+module HexTinyASR {
+    header "HexTinyASR.h"
+    link "hex_tinyasr"
+    export *
+}

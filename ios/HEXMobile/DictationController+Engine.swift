@@ -11,6 +11,15 @@ extension DictationController {
         let parakeetLoads = ParakeetLoadGuard()
         parakeetLoads.noteLaunch()
         let parakeetInterrupted = parakeetLoads.lastLoadWasInterrupted
+        #if canImport(HexTinyASR)
+        let tiny = TinyASRDownload.shared
+        if tiny.enabled && !tiny.installed { tiny.start() }
+        if Self.tinyASRCandidate() != nil {
+            engine = .tinyASR
+            prepareModel()
+            return
+        }
+        #endif
         if prepareCohereNanoAtLaunch() { return }
         if prepareMultilingualParakeetAtLaunch() { return }
         guard #available(iOS 26.0, *) else {
@@ -72,6 +81,7 @@ extension DictationController {
     /// Once an engine is ready or the 14-language model finishes downloading, loads it beside the
     /// active engine when enabled and supported.
     func syncCohereNano() {
+        guard engine != .tinyASR else { return }
         guard CohereNanoSettings().isEnabled else {
             CohereNanoDownload.shared.settle()
             return
@@ -186,6 +196,7 @@ extension DictationController {
     /// loads it beside the engine that dictates, when the experiment wants it and it isn't the
     /// one dictating already.
     func syncMultilingualParakeet() {
+        guard engine != .tinyASR else { return }
         guard MultilingualParakeetSettings().isEnabled else {
             multilingualDownload.settle()
             return
@@ -236,7 +247,7 @@ extension DictationController {
         let hexModel: KeyboardParakeetPlan.Model? = switch engine {
         case .parakeetV2: .parakeetV2
         case .parakeetUltra: .parakeetUltra
-        case .undecided, .appleSpeech, .onDeviceRecognizer, .cohereNano: nil
+        case .undecided, .appleSpeech, .onDeviceRecognizer, .cohereNano, .tinyASR: nil
         }
         guard let removed = SpeechModelChoice.unpicked(
             picked: .current,
@@ -332,7 +343,32 @@ extension DictationController {
         settings.wantedDictationLanguage()
     }
 
+    #if canImport(HexTinyASR)
+    private static func tinyASRCandidate() -> TinyASRTranscriber? {
+        guard TinyASRDownload.shared.active else { return nil }
+        let settings = LanguageSettings()
+        return TinyASRTranscriber(language: settings.dictationLanguage ?? settings.keyboardDictationLanguage())
+    }
+
+    func tinyASRChanged() {
+        guard engine == .tinyASR || Self.tinyASRCandidate() != nil else { return }
+        switch phase {
+        case .recording, .transcribing, .requestingPermission:
+            pendingLanguagePreparation = true
+        case .modelRequired, .preparingModel, .ready, .failed:
+            if engine == .tinyASR {
+                transcriber = ParakeetTranscriber()
+                isModelReady = false
+            }
+            prepareModel()
+        }
+    }
+    #endif
+
     static func defaultTranscriber() async -> any LocalTranscribing {
+        #if canImport(HexTinyASR)
+        if let tiny = tinyASRCandidate() { return tiny }
+        #endif
         // Settings › Labs › 14-language speech model takes precedence while enabled and ready.
         if let choice = CohereNanoTranscriber.chosenLanguage(),
            CohereNanoModelStore.isInstalled(),

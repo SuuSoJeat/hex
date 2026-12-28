@@ -10,6 +10,30 @@ xcodegen generate
 xcodebuild test -project HEXMobile.xcodeproj -scheme HEXMobile -destination "id=<SIM_UDID>"
 ```
 
+### TinyASR for local iPhone and Apple Silicon simulator builds
+
+The optional TinyASR runtime is GPL-3.0-or-later. Only Debug builds with the
+native library prepared include the Labs switch. Release builds and the
+keyboard extension do not link it. From `ios/`, using Rust via rustup, run
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+scripts/build-tinyasr.sh
+xcodegen generate
+```
+
+Build HEXMobile in Debug. Rerun the script after changes to the bridge or
+its lockfile. Clean the Xcode build folder when switching between builds
+with and without the module. The generated libraries live under
+`TinyASR/target/`. No model files are bundled.
+
+For the offline `TinyASRTests` speech test, pass `TEST_RUNNER_HEX_TINYASR_DIR`
+pointing to the folder with the original `en-km.tzf.gz` and `silero_vad.onnx.gz`
+files and `TEST_RUNNER_HEX_TINYASR_KHMER_WAV` pointing to a Khmer speech WAV
+readable by the simulator. The test also uses the existing English fixture.
+
+### Generated data
+
 The emoji index files are generated and committed: after changing
 `scripts/emoji-aliases-en.txt` or the sources, run `scripts/build-emoji-data.py`
 (it downloads the pinned Unicode and CLDR files, or reads them from `--sources`).

@@ -164,6 +164,11 @@ struct ExperimentsSettingsPage: View {
 
             SettingsDivider()
 
+            #if canImport(HexTinyASR)
+            TinyASRRow()
+            SettingsDivider()
+            #endif
+
             SettingsToggleRow(
                 title: String(localized: "14-language speech model"),
                 detail: String(localized: "On-device speech model for 14 languages including Arabic, Chinese, Japanese, Korean, Vietnamese, and Greek, with automatic language detection (~418 MB on Wi-Fi)."),

@@ -134,6 +134,15 @@ extension DictationController {
                 self.syncMultilingualParakeet()
             } catch {
                 guard self.modelPrepGeneration == prepGen else { return }
+                #if canImport(HexTinyASR)
+                if self.engine == .tinyASR, !(error is CancellationError) {
+                    TinyASRDownload.shared.loadFailed()
+                    if fallbacksLeft > 0 {
+                        self.prepareModel(fallbacksLeft: fallbacksLeft - 1)
+                        return
+                    }
+                }
+                #endif
                 if self.preparingCohereNano, fallbacksLeft > 0, !(error is CancellationError) {
                     self.cohereNanoFailedToLoad(error)
                     self.prepareModel(fallbacksLeft: fallbacksLeft - 1)
