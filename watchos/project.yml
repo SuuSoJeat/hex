@@ -1,0 +1,74 @@
+name: HEXWatch
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    watchOS: "11.0"
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    CODE_SIGN_STYLE: Automatic
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 1.0
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  # Xcode's packaging stub for a watch-only app. No iPhone app code.
+  HEXWatchContainer:
+    type: application.watchapp2-container
+    platform: iOS
+    dependencies:
+      - target: HEXWatch
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.watch
+        INFOPLIST_KEY_CFBundleDisplayName: Hex
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme:
+      gatherCoverageData: false
+  HEXWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - HEXWatch
+      - ../ios/HEXShared/FullKeyboard/KhmerLayout.swift
+      - ../ios/HEXShared/FullKeyboard/KhmerismLayout.swift
+      - ../ios/HEXShared/FullKeyboard/ShiftStateMachine.swift
+      - path: ../app/AppIcon.icon
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.watch.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Hex
+        INFOPLIST_KEY_WKWatchOnly: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
+        SKIP_INSTALL: YES
+    scheme:
+      gatherCoverageData: false
+      testTargets:
+        - HEXWatchTests
+        - HEXWatchUITests
+  HEXWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources: [HEXWatchTests]
+    dependencies:
+      - target: HEXWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.watch.tests
+        BUNDLE_LOADER: $(TEST_HOST)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/HEXWatch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HEXWatch
+  HEXWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: HEXWatchUITests
+        excludes: [Goldens]
+    dependencies:
+      - target: HEXWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.watch.uitests
+        TEST_TARGET_NAME: HEXWatch

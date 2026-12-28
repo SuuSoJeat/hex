@@ -11,6 +11,7 @@ Start with the document for your task.
 - [`../site/public/docs/transforms.md`](../site/public/docs/transforms.md): TypeScript transformation API (`~/.config/hex/hex.config.ts`).
 - [`../site/public/docs/admin.md`](../site/public/docs/admin.md): feature locks for managed Macs (`anomaly.hex` managed preferences) and Windows PCs (`HKLM\SOFTWARE\Policies\Anomaly\Hex`).
 - [`../ios/README.md`](../ios/README.md) & [`../android/README.md`](../android/README.md): build and test Hex Mobile on iOS and Android.
+- [Hex for Apple Watch](../watchos/README.md) covers typing in English and Khmerism, sharing drafts and running the watchOS tests.
 - [`../sdk/typescript/README.md`](../sdk/typescript/README.md): public `@kitlangton/hex` TypeScript transcription SDK.
 
 ## Engineering Reference & Contracts
