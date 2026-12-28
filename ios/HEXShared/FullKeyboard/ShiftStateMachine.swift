@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 nonisolated enum ShiftState: Equatable, Sendable {
     case off
@@ -98,6 +97,10 @@ nonisolated struct ShiftStateMachine: Equatable, Sendable {
         self = ShiftStateMachine()
     }
 }
+
+// The Watch shares Shift and caps lock, but has no UIKit text fields.
+#if !os(watchOS)
+import UIKit
 
 nonisolated enum AutoCapitalization {
     enum Mode: Equatable, Sendable {
@@ -232,3 +235,4 @@ nonisolated enum KeyboardFieldRouting {
         }
     }
 }
+#endif
