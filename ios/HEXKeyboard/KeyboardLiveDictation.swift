@@ -175,11 +175,7 @@ final class KeyboardLiveDictation {
     /// never types a dictation Translate what I say turns into another language, nor in a field
     /// it never types in; the words then show over the keys instead (`liveWords`).
     private func attach(_ source: LiveTranscriptSource) {
-        let words = settings.liveWords(
-            translating: DictationTranslationSettings().isEnabled,
-            fieldTakesTyping: text.fieldTakesTyping()
-        )
-        text.begin(showsPreview: words.showsPreview, typesIntoField: words.typesIntoField)
+        text.begin(settings: settings, translating: DictationTranslationSettings().isEnabled)
         source.onUpdate = { [weak self] transcript in self?.received(transcript) }
         source.onFailure = { [weak self] reason in self?.giveUp(reason) }
         self.source = source

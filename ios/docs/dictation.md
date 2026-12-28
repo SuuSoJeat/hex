@@ -50,8 +50,9 @@ produces no buffers for the first second, Hex reads the growing recording.
 Home and the keyboard handoff screen show the words while recording.
 Settings › Dictation › Live words shows the last preview status without storing
 any words in the status. For warm keyboard jobs, the shared keyboard
-snapshot carries a separate preview during recording. Warm previews appear
-over the keys even in Into field mode because the app owns the audio.
+snapshot carries a separate preview during recording. Warm previews honor Into field with the same selection, translation and
+privacy checks as direct keyboard capture. Sending live words ends a warm
+capture so the app cannot insert the sent draft a second time.
 The final pass uses the full recording and can revise the preview. Open Hex once after updating to move an existing download to the App Group.
 Turning the switch off keeps the files for reuse. Remove TinyASR deletes them.
 If Khmer is unavailable with your other engines, switch Dictation language back

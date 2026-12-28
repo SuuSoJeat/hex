@@ -822,6 +822,33 @@ final class LiveDictationTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
+    func testWarmIntoFieldRevisesMixedDraftBeforeFinalInsertion() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = LiveDictationSettings(defaults: defaults)
+        LiveDictationMode.typeIntoField.write(to: settings)
+        let field = FixtureTextTarget(text: "Note:")
+        let live = LiveDictationText()
+        live.fieldTakesTyping = { LiveFieldTyping.types(in: field) }
+        live.begin(settings: settings, translating: false)
+        XCTAssertTrue(live.typesIntoField)
+        XCTAssertFalse(live.showsPreview)
+        let draft = try XCTUnwrap(LiveFieldTyping(target: field))
+        for words in ["Hello", "Hello សួស្តី", "Hello សួស្តី today"] {
+            live.update(LiveTranscript(settled: words))
+            draft.show(try XCTUnwrap(live.transcript).text)
+            XCTAssertEqual(field.text, "Note: " + words)
+        }
+        XCTAssertTrue(draft.takeBack())
+        field.insertText(" Hello សួស្តី today.")
+        live.end()
+        XCTAssertEqual(field.text, "Note: Hello សួស្តី today.")
+        live.begin(settings: settings, translating: true)
+        XCTAssertTrue(live.showsPreview)
+        XCTAssertFalse(live.typesIntoField)
+    }
+
     func testTypesTheWordsRevisesOnlyTheTailAndHandsTheFieldBack() throws {
         let field = FixtureTextTarget(text: "Running 10 min late,")
         let typing = try XCTUnwrap(LiveFieldTyping(target: field))
