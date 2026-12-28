@@ -783,6 +783,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         viewModel.onStopTap = { [weak self] in
             guard let self else { return }
+            self.liveTyping.requestFinish()
             if self.localDictation.isActive {
                 self.localDictation.stop()
             } else {
@@ -791,6 +792,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         viewModel.onCancelTap = { [weak self] in
             guard let self else { return }
+            self.liveTyping.cancel()
             if self.localDictation.isActive { self.localDictation.cancel() } else { self.cancelWarmDictation() }
         }
         syncLocalDictationAvailability(access: dictationAccess(now: Date().timeIntervalSince1970))
@@ -1105,7 +1107,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Give handOver() the live draft before ending the subscription.
         if let job = warmPreviewJob, !awaitingSend,
-           appSnapshot.jobID != job || !appSnapshot.isAvailable(at: now) ||
+           appSnapshot.jobID != job || appSnapshot.isOrphanedJob(at: now) ||
             (appSnapshot.state != .recording && appSnapshot.state != .transcribing) {
             warmPreviewJob = nil
             viewModel.liveText.end()
@@ -1261,8 +1263,12 @@ final class KeyboardViewController: UIInputViewController {
         // it; either way, the context below is read after that, so spacing sees the result.
         fullKeyboard?.engine.commitHangulComposition()
         fullKeyboard?.applyPendingSelectionDictation()
-        // Type as I speak's words come out first: the text goes in where and as it would without them.
-        let context = liveTyping.handOver() ?? editContext
+        let draft = liveTyping.handOver()
+        var context = editContext
+        if let draft {
+            context.before = draft.base
+            context.hasText = !(draft.base ?? "").isEmpty || !(context.after ?? "").isEmpty
+        }
         // Labs › Signature, read now so a toggle or text changed while it transcribed applies
         // to this dictation. Hex's own dictations are signed here as they go in, and a text the
         // app signed is left as it is.
@@ -1291,7 +1297,12 @@ final class KeyboardViewController: UIInputViewController {
         } else if logDictationEdits.isTracking {
             logDictationEdits.finish(context)
         }
-        textDocumentProxy.insertText(insertion)
+        if let draft {
+            draft.finish(with: insertion)
+            liveTyping.didEdit()
+        } else {
+            textDocumentProxy.insertText(insertion)
+        }
         fullKeyboard?.didInsertDictation(insertion, before: context.before ?? "", after: context.after ?? "")
         typingLog?.dictation(
             source: source,

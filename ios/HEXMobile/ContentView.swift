@@ -325,7 +325,7 @@ struct ContentView: View {
 
             stageBar
 
-            if dictation.isRecording && !dictation.liveWords.isEmpty {
+            if !dictation.liveWords.isEmpty {
                 Text(dictation.liveWords)
                     .lineLimit(5)
                     .truncationMode(.head)
@@ -799,7 +799,7 @@ struct ContentView: View {
 
                     Spacer()
 
-                    if showRecordingControls && !dictation.liveWords.isEmpty {
+                    if !dictation.liveWords.isEmpty {
                         Text(dictation.liveWords)
                             .lineLimit(5)
                             .truncationMode(.head)

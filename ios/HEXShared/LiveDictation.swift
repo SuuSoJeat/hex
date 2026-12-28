@@ -12,6 +12,22 @@ nonisolated struct LiveTranscript: Equatable, Sendable {
         self.tentative = tentative
     }
 
+    static func nonempty(_ text: String, or draft: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? draft : text
+    }
+
+    @MainActor
+    static func finalText(draft: String, decode: () async throws -> String) async throws -> String {
+        do {
+            let result = try await decode()
+            try Task.checkCancellation()
+            return nonempty(result, or: draft)
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError), !draft.isEmpty else { throw error }
+            return draft
+        }
+    }
+
     /// Both parts as one line, one space between them unless either already has one.
     var text: String {
         settled + tentativeJoined

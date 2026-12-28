@@ -593,14 +593,16 @@ nonisolated final class FootprintPeak: @unchecked Sendable {
 /// recognition exactly as before (`KeyboardSpeech`). Returns the engine's name with the text.
 @available(iOS 26.0, *)
 enum KeyboardTranscription {
-    @MainActor static func transcribe(_ url: URL, hints: [String], audioSeconds: Double, preview: LiveTranscriptSource? = nil) async throws -> (String, SpeechLanguage, String) {
+    @MainActor static func transcribe(_ url: URL, hints: [String], audioSeconds: Double, preview: LiveTranscriptSource? = nil, draft: String = "") async throws -> (String, SpeechLanguage, String) {
         #if canImport(HexTinyASR)
         if let candidate = LanguageSettings().tinyASRCandidate {
             let tiny = (preview as? TinyASRLiveSource)?.transcriber ?? candidate
             KeyboardParakeet.shared.releaseForOtherModel()
             KeyboardCohereNano.shared.releaseIfUnused()
-            try await tiny.load()
-            let text = try await tiny.transcribe(url)
+            let text = try await LiveTranscript.finalText(draft: draft) {
+                try await tiny.load()
+                return try await tiny.transcribe(url)
+            }
             let id = await tiny.lastTranscriptLanguage ?? tiny.languageIdentifier
             let language = SpeechLanguage(locale: Locale(identifier: id), module: .speech)
             noteLanguage(language)

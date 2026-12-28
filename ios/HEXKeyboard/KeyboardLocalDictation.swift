@@ -1116,6 +1116,7 @@ final class KeyboardLocalDictation {
         }
         let preview = sink.live?.source
         sink.stopLive()
+        let draft = liveText?.transcript?.text ?? ""
         endCaptureOwnership()
         releaseAudioSession()
         let job = state.job
@@ -1139,7 +1140,7 @@ final class KeyboardLocalDictation {
         #if targetEnvironment(simulator)
         Self.keepForSimulator(file.url)
         #endif
-        guard !EmptyCapture.isTooShort(frames: frames, sampleRate: file.outputSampleRate) else {
+        guard !draft.isEmpty || !EmptyCapture.isTooShort(frames: frames, sampleRate: file.outputSampleRate) else {
             try? FileManager.default.removeItem(at: file.url)
             if state.stopRequested {
                 fail(
@@ -1171,7 +1172,7 @@ final class KeyboardLocalDictation {
             defer { Self.transcribingJobs.remove(job.id) }
             let started = Date()
             do {
-                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds, preview: preview)
+                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds, preview: preview, draft: draft)
                 // A recording left for the next keyboard stays until its text is held.
                 if !job.interrupted { try? FileManager.default.removeItem(at: url) }
                 let locale = language.identifier
@@ -1179,7 +1180,7 @@ final class KeyboardLocalDictation {
                 let pipeline = DictationPipeline(preferences: preferences, language: locale)
                 let steps = await pipeline.run(heard, translationSource: language.locale.language)
                 let translated = steps.translated
-                let text = steps.formatted
+                let text = LiveTranscript.nonempty(steps.formatted, or: draft)
                 KeyboardProbeLog.shared.write("transcribed in \(String(format: "%.2f", Date().timeIntervalSince(started))) s: \(text.count) chars \(KeyboardProbeLog.memory())")
                 if let failure = steps.translationFailure {
                     KeyboardProbeLog.shared.write("pasted as spoken: \(failure.source)->\(failure.target) \(failure.reason.rawValue) \(failure.detail ?? "")")

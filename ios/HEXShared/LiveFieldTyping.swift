@@ -1,9 +1,8 @@
 import UIKit
 
 /// Settings › Dictation › Type as I speak: the live words typed into the field while the
-/// keyboard records, their tail revised as the recogniser changes its mind, and taken back for
-/// the dictation's own text when it stops, so that goes in exactly where and as it would without
-/// them. It keeps exactly what it typed (`typed`) and touches the field only while the text
+/// keyboard records, their tail revised as the recogniser changes its mind, and revised in place
+/// when the final result arrives. It keeps exactly what it typed (`typed`) and touches the field only while the text
 /// before the cursor still ends with it. Once it doesn't (the person or the app changed the
 /// text, moved the cursor or selected something, or the app reports no text), it stops for this
 /// dictation and leaves the field alone: the dictation then goes in at the cursor as without it.
@@ -65,13 +64,31 @@ final class LiveFieldTyping {
     func show(_ words: String) {
         guard !stopped else { return }
         let next = TranscriptFormatter.insertionText(for: words, beforeContext: base, afterContext: nil)
+        revise(to: next, final: false)
+    }
+
+    /// Read the original context without first deleting the live draft.
+    var canFinish: Bool {
+        !stopped && !typed.isEmpty && fieldEndsWithTyped(removing: nil)
+    }
+
+    /// The final insertion already includes spacing, casing and any signature.
+    /// Keep identical words in place and never clear a draft for an empty result.
+    func finish(with insertion: String) {
+        guard canFinish else { return }
+        defer { stopped = true }
+        guard !insertion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        revise(to: insertion, final: true)
+    }
+
+    private func revise(to next: String, final: Bool) {
         let old = Array(typed)
         let new = Array(next)
         var same = 0
         while same < min(old.count, new.count), old[same] == new[same] { same += 1 }
         let remove = old.count - same
         guard remove > 0 || same < new.count else { return }
-        guard fieldEndsWithTyped(removing: remove) else {
+        guard fieldEndsWithTyped(removing: final ? nil : remove) else {
             stopped = true
             return
         }

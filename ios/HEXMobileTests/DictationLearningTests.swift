@@ -840,13 +840,46 @@ final class LiveDictationTests: XCTestCase {
             draft.show(try XCTUnwrap(live.transcript).text)
             XCTAssertEqual(field.text, "Note: " + words)
         }
-        XCTAssertTrue(draft.takeBack())
-        field.insertText(" Hello សួស្តី today.")
+        var edits = [String]()
+        field.onTextDidChange = { [weak field] in edits.append(field?.text ?? "") }
+        draft.finish(with: " Hello សួស្តី today.")
+        XCTAssertEqual(edits, ["Note: Hello សួស្តី today."])
         live.end()
         XCTAssertEqual(field.text, "Note: Hello សួស្តី today.")
         live.begin(settings: settings, translating: true)
         XCTAssertTrue(live.showsPreview)
         XCTAssertFalse(live.typesIntoField)
+    }
+
+    func testFinishKeepsDraftWhenUnchangedEmptyOrEditedByUser() throws {
+        for final in ["Hello សួស្តី", "", "   "] {
+            let field = FixtureTextTarget(text: "")
+            let draft = try XCTUnwrap(LiveFieldTyping(target: field))
+            draft.show("Hello សួស្តី")
+            field.onTextDidChange = { XCTFail("Finishing should not touch this field") }
+            draft.finish(with: final)
+            XCTAssertEqual(field.text, "Hello សួស្តី")
+        }
+        let field = FixtureTextTarget(text: "")
+        let draft = try XCTUnwrap(LiveFieldTyping(target: field))
+        draft.show("Hello")
+        field.insertText("!")
+        XCTAssertFalse(draft.canFinish)
+        draft.finish(with: "Changed")
+        XCTAssertEqual(field.text, "Hello!")
+    }
+
+    func testFinalDecodeRespectsCancellationAndMissingPreview() async throws {
+        let fallback = try await LiveTranscript.finalText(draft: "Hello") { throw CocoaError(.fileReadUnknown) }
+        XCTAssertEqual(fallback, "Hello")
+        do {
+            _ = try await LiveTranscript.finalText(draft: "Hello") { throw CancellationError() }
+            XCTFail("Cancellation must not deliver a draft")
+        } catch is CancellationError {}
+        do {
+            _ = try await LiveTranscript.finalText(draft: "") { throw CocoaError(.fileReadUnknown) }
+            XCTFail("No preview means the original failure must propagate")
+        } catch is CocoaError {}
     }
 
     func testTypesTheWordsRevisesOnlyTheTailAndHandsTheFieldBack() throws {
