@@ -118,7 +118,7 @@ extension FullKeyboardEngine {
            AutocorrectEngine.currentToken(in: typingContext) != nil
             || typingContext.map({ !($0.isEmpty || $0.last == " " || $0.last!.isNewline) }) == true
             || !suggestions.contains(suggestion) { return }
-        if stripState.rejects(suggestion) { return }
+        if stripState.rejects(suggestion) || keepTypedWord(suggestion) { return }
         // The strip shows a swipe's readings: mid-swipe they're only shown, after it one
         // takes the swiped word's place.
         if isSwiping { return }
