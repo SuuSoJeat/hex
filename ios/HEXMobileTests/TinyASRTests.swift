@@ -4,6 +4,49 @@ import XCTest
 @testable import HEX
 
 final class TinyASRTests: XCTestCase {
+    func testGrowingRecordingAndKeyboardPreview() async throws {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let input = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "term-hex-1", withExtension: "wav"))
+        let audio = try StreamingAudioResampler.loadMono16kHz(from: input)
+        let pcm = audio.map { Int16(clamping: Int($0 * 32768)).littleEndian }
+        let data = pcm.withUnsafeBytes { Data($0) }
+        // An unfinished RIFF file with padding before its data chunk.
+        try Data("RIFF0000WAVEJUNK".utf8).write(to: url)
+        let reader = try TinyASRRecordingPreview(url: url)
+        let initial = try await reader.nextSamples()
+        XCTAssertTrue(initial.isEmpty)
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        try file.seekToEnd()
+        try file.write(contentsOf: Data([1, 0, 0, 0, 1, 0]) + Data("data0000".utf8))
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["HEX_TINYASR_DIR"] ?? "")
+        var samples: [Float] = []
+        for chunk in [data.prefix(3200), data.dropFirst(3200)] {
+            try file.write(contentsOf: chunk)
+            while true {
+                let part = try await reader.nextSamples()
+                if part.isEmpty { break }
+                samples += part
+            }
+        }
+        XCTAssertEqual(samples.count, pcm.count)
+        XCTAssertTrue(zip(samples, pcm).allSatisfy { $0 == Float($1) / 32768 })
+        if !path.isEmpty {
+            let model = try XCTUnwrap(TinyASRTranscriber(language: nil, directory: URL(filePath: path)))
+            var words = ""
+            for i in stride(from: 0, to: samples.count, by: 3200) {
+                words = try await model.preview(Array(samples[i..<min(i + 3200, samples.count)]))
+            }
+            XCTAssertFalse(words.isEmpty)
+        }
+        let snapshot = KeyboardSnapshot(state: .recording, heartbeat: 10, expiresAt: 60,
+                                        jobID: "test", preview: "Hello សួស្តី")
+        let decoded = try JSONDecoder().decode(KeyboardSnapshot.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(decoded.preview, snapshot.preview)
+        XCTAssertFalse(decoded.hasDeliverableResult(at: 11))
+    }
+
     func testLanguageSelection() {
         let suite = "TinyASRTests-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!

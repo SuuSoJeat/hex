@@ -213,6 +213,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
     let resultID: String?
     let resultExpiresAt: TimeInterval?
     let transcript: String?
+    let preview: String?
     let message: String?
     /// The raw transcript behind `transcript`, before cleanup and formatting, sent only while
     /// Learn how I type is on so the keyboard can tell misheard words from formatting.
@@ -233,7 +234,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case state, heartbeat, expiresAt, recordingStartedAt, audioLevel, loudnessDB, jobID
-        case resultID, resultExpiresAt, transcript, message, heard, stages, translationFailure, messageAt
+        case resultID, resultExpiresAt, transcript, preview, message, heard, stages, translationFailure, messageAt
         case appDucking = "appDucksOtherAudio"
     }
 
@@ -248,6 +249,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         resultID: String? = nil,
         resultExpiresAt: TimeInterval? = nil,
         transcript: String? = nil,
+        preview: String? = nil,
         message: String? = nil,
         heard: String? = nil,
         stages: DictationStages? = nil,
@@ -265,6 +267,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         self.resultID = resultID
         self.resultExpiresAt = resultExpiresAt
         self.transcript = transcript
+        self.preview = preview
         self.message = message
         self.heard = heard
         self.stages = stages

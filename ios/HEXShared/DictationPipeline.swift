@@ -297,6 +297,7 @@ nonisolated struct DictationPipeline: Sendable {
         var translationFailure: TranslationFailure?
         /// What Hex inserts.
         var formatted: String
+        var processing = ""
     }
 
     /// `translationSource` is the dictation language as Apple Speech names it; nil reads
@@ -377,9 +378,18 @@ nonisolated struct DictationPipeline: Sendable {
             }
         }
         let refined: String
+        let processing: String
         if style != .verbatim, let openAI, let edited = await openAI.edit(tagged) {
             refined = edited
+            processing = "OpenAI \(openAI.styleName) → \(style.label)"
         } else {
+            if style == .verbatim {
+                processing = "Verbatim · No cleanup"
+            } else if openAI != nil {
+                processing = "OpenAI unavailable · \(style.label)"
+            } else {
+                processing = "On device · \(style.label)"
+            }
             refined = await refine?(tagged) ?? tagged
         }
         let outcome = await DictationTranslator.translate(
@@ -405,7 +415,8 @@ nonisolated struct DictationPipeline: Sendable {
             cleaned: cleaned,
             translated: translated,
             translationFailure: outcome.failure,
-            formatted: format(translated ?? cleaned, language: formatLanguage)
+            formatted: format(translated ?? cleaned, language: formatLanguage),
+            processing: processing
         )
     }
 

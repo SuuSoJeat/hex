@@ -60,6 +60,9 @@ struct DictationSettingsPage: View {
     /// Keep mic warm stays on the page once picked, even Off where it would hide.
     @State private var keepsWarmRow = false
 
+    @AppStorage(OpenAICleanup.lastResultKey, store: KeyboardBridge.sharedDefaults) private var lastResult = ""
+    @AppStorage(OpenAICleanup.enabledKey, store: KeyboardBridge.sharedDefaults) private var usesOpenAI = false
+
     private var showsStyleFormatting: Bool {
         dictation.style != .verbatim
     }
@@ -117,6 +120,17 @@ struct DictationSettingsPage: View {
                 .padding(.horizontal, 16)
                 .frame(minHeight: 48)
 
+                VStack(alignment: .leading, spacing: 4) {
+                    if usesOpenAI {
+                        Text(dictation.style == .verbatim ? "Verbatim skips OpenAI." : "OpenAI edits first. Dictation style formats the result.")
+                    }
+                    if !lastResult.isEmpty { Text("Last dictation · \(lastResult)") }
+                }
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
                 DictationLanguageRow(dictation: dictation)
 
                 SettingsDivider()

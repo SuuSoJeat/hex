@@ -1216,6 +1216,7 @@ final class KeyboardLocalDictation {
                         formatted: steps.formatted
                     )
                     : nil
+                OpenAICleanup.record(steps.processing, id: resultID)
                 await self.showAndHoldFinalWords(text, job: job)
                 self.setSession(.finished(
                     job: job,

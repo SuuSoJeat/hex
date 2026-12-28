@@ -11,6 +11,43 @@ extension TinyASRTranscriber: LocalTranscribing {
     }
 }
 
+/// The recorder already writes mono PCM16 at 16 kHz. Read only newly written
+/// samples, ignoring RIFF lengths that AVAudioRecorder finalizes on stop.
+actor TinyASRRecordingPreview {
+    private let file: FileHandle
+    private var offset: UInt64?
+
+    init(url: URL) throws { file = try FileHandle(forReadingFrom: url) }
+
+    func nextSamples() throws -> [Float] {
+        if offset == nil {
+            try file.seek(toOffset: 0)
+            guard let header = try file.read(upToCount: 65536), header.count >= 12,
+                  header.prefix(4) == Data("RIFF".utf8), header[8..<12] == Data("WAVE".utf8) else { return [] }
+            var cursor = 12
+            while cursor + 8 <= header.count {
+                if header[cursor..<(cursor + 4)] == Data("data".utf8) {
+                    offset = UInt64(cursor + 8)
+                    break
+                }
+                let size = header.withUnsafeBytes {
+                    Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: cursor + 4, as: UInt32.self)))
+                }
+                cursor += 8 + size + size % 2
+            }
+        }
+        guard let offset else { return [] }
+        try file.seek(toOffset: offset)
+        guard let bytes = try file.read(upToCount: 32000), bytes.count >= 3200 else { return [] }
+        self.offset = offset + UInt64(bytes.count / 2 * 2)
+        return bytes.withUnsafeBytes { raw in
+            (0..<(bytes.count / 2)).map {
+                Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: 2 * $0, as: Int16.self))) / 32768
+            }
+        }
+    }
+}
+
 private extension TinyASRFiles.Artifact {
     func install() async throws {
         if (try? read()) != nil { return }

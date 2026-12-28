@@ -25,6 +25,10 @@ recordings skip the request. A successful response replaces the Apple
 Intelligence refinement step before translation, formatting and signatures.
 On failure Hex uses its usual local result. The Labs sheet shows the last
 request status. Remove key also switches the feature off.
+The keyboard briefly shows the processing used after insertion. Home shows it
+with the result, and Settings › Dictation shows the last result's processing.
+For example, OpenAI Natural → Casual means the Natural prompt ran first and
+the Casual dictation style formatted its output.
 
 ## TinyASR
 
@@ -38,7 +42,13 @@ keyboard dictation. With Automatic, English or Khmer selected, speak both langua
 in one recording without switching keyboards. Other languages keep the usual engine.
 Hex reads both decoders' word times, keeping Khmer syllables together and filling
 gaps with English words. Overlapping predictions can still miss a switch. During independent keyboard dictation, Live words streams both languages
-into the bar or field. The final pass uses the full recording and can revise the preview. Open Hex once after updating to move an existing download to the App Group.
+into the bar or field. The compact bar shows the newest two lines. If the field
+stops accepting live edits, subsequent words appear in the preview.
+For TinyASR recordings in the app, Hex reads the recorder's growing PCM file
+and shows partial words on Home. For warm keyboard jobs, the shared keyboard
+snapshot carries a separate preview during recording. Warm previews appear
+over the keys even in Into field mode because the app owns the audio.
+The final pass uses the full recording and can revise the preview. Open Hex once after updating to move an existing download to the App Group.
 Turning the switch off keeps the files for reuse. Remove TinyASR deletes them.
 If Khmer is unavailable with your other engines, switch Dictation language back
 to Automatic.

@@ -46,7 +46,7 @@ private struct OpenAICleanupSettings: View {
                         .disabled(!valid && !enabled)
                     if !status.isEmpty { Text(status).font(.footnote) }
                 } footer: {
-                    Text("Save a key and choose a prompt to enable. Verbatim skips cleanup. If OpenAI is unavailable, Hex keeps the local result.")
+                    Text("Save a key and choose a prompt to enable. OpenAI edits first, then Dictation style formats the result. Verbatim skips cleanup. If OpenAI is unavailable, Hex keeps the local result.")
                 }
                 Section {
                     SecureField(saved ? "Replacement API key" : "OpenAI API key", text: $key)

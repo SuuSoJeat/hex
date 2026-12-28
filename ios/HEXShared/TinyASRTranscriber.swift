@@ -92,6 +92,8 @@ actor TinyASRTranscriber {
         try Task.checkCancellation()
     }
 
+    func resetPreview() { model?.endStream() }
+
     func preview(_ samples: [Float]) throws -> String {
         try load()
         guard let model, !samples.isEmpty else { throw TinyASRError.notPrepared }
