@@ -341,6 +341,7 @@ final class DictationController {
     func transition(capture newCapture: Capture) {
         let oldPhase = phase
         capture = newCapture
+        if !newCapture.isRecording && !newCapture.isTranscribing { liveWords = "" }
         didTransitionPhase(from: oldPhase)
     }
 
@@ -741,7 +742,8 @@ final class DictationController {
     func finishRecording() {
         guard case .recording(let session) = capture else { return }
 
-        stopMetering()
+        let draft = liveWords
+        stopMetering(keepingDraft: true)
         let finalDuration = max(recordingDuration, session.capture.currentTime)
         session.capture.stop()
         audioLevel = 0
@@ -751,7 +753,7 @@ final class DictationController {
         let captureGeneration = session.generation
         let keyboardJobID = session.keyboardJobID
 
-        guard finalDuration >= Self.minCaptureDuration else {
+        guard finalDuration >= Self.minCaptureDuration || !draft.isEmpty else {
             try? fileManager.removeItem(at: captureURL)
             recordingDuration = 0
             setKeyboardMessage(nil)
@@ -788,10 +790,12 @@ final class DictationController {
             let transcribeStarted = Date()
 
             do {
-                let rawText = try await activeTranscriber.transcribe(
-                    captureURL,
-                    vocabulary: session.preferences.recognitionHints
-                )
+                let rawText = try await LiveTranscript.finalText(draft: draft) {
+                    try await activeTranscriber.transcribe(
+                        captureURL,
+                        vocabulary: session.preferences.recognitionHints
+                    )
+                }
                 guard let self, self.jobGeneration == captureGeneration, !Task.isCancelled else {
                     return
                 }
@@ -825,7 +829,7 @@ final class DictationController {
                 // Labs › Signature, read now so a toggle or text changed while it transcribed
                 // applies to this dictation: the transcript, the clipboard and the keyboard's
                 // result all carry the signed text, and the keyboard leaves it as it is.
-                let formatted = SignatureSettings().signed(stages.formatted)
+                let formatted = SignatureSettings().signed(LiveTranscript.nonempty(stages.formatted, or: draft))
                 self.recordingDuration = 0
                 self.transcript = formatted
                 self.transcriptProcessing = stages.processing
@@ -1042,14 +1046,14 @@ final class DictationController {
         }
     }
 
-    private func stopMetering() {
+    private func stopMetering(keepingDraft: Bool = false) {
         previewTask?.cancel()
         previewTask = nil
         #if canImport(HexTinyASR)
         previewMic?.stop()
         previewMic = nil
         #endif
-        liveWords = ""
+        if !keepingDraft { liveWords = "" }
         meterTask?.cancel()
         meterTask = nil
     }

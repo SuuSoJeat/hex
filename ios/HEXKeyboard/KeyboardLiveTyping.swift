@@ -3,10 +3,9 @@ import Foundation
 
 /// Type as I speak in the keyboard: follows the live words (`LiveDictationText`) into the
 /// field through `LiveFieldTyping` while the switch was on as the dictation started (never
-/// with Translate what I say on), hands the field back as it was just before the dictation's
-/// own text goes in (`handOver`), and takes the words back when a dictation ends without
-/// text (cancelled, failed, nothing heard) or the keyboard hides mid-dictation (its text is
-/// then held for the next keyboard, as without the switch).
+/// with Translate what I say on), hands the draft over for an in-place final edit,
+/// and removes it on cancellation. Once Finish is requested, the draft stays
+/// visible even if the final pass fails.
 @MainActor
 final class KeyboardLiveTyping {
     private let target: KeyboardTextTarget
@@ -37,6 +36,7 @@ final class KeyboardLiveTyping {
     /// How long the field must stay empty to be a send: a host that reports late shows the
     /// words again well within it.
     static let sendConfirmation: TimeInterval = 0.3
+    private var finishing = false
     private var heard = ""
     private(set) var confirming = false
     private var pendingSendWork: DispatchWorkItem?
@@ -54,8 +54,14 @@ final class KeyboardLiveTyping {
 
     private func follow(_ transcript: LiveTranscript?, in text: LiveDictationText) {
         guard let transcript else {
-            // Over without its text going in: the field goes back as it was.
-            cancel()
+            if finishing {
+                // A failed final pass or lost heartbeat must not erase accepted words.
+                finishing = false
+                typing = nil
+                abortPendingSendConfirmation()
+            } else {
+                cancel()
+            }
             return
         }
         if typing == nil {
@@ -77,6 +83,10 @@ final class KeyboardLiveTyping {
             KeyboardProbeLog.shared.write("live: the field changed, stopped typing")
         }
         didEdit()
+    }
+
+    func requestFinish() {
+        finishing = true
     }
 
     /// The app changed the field: emptied while it ended with the words, they were sent. They
@@ -116,26 +126,14 @@ final class KeyboardLiveTyping {
         didEdit()
     }
 
-    /// The dictation's own text is about to go in: the live words come out first, and the field
-    /// as it was before them is returned for its spacing. Nil when nothing was typed, or the
-    /// field changed (the words stay and the text goes in at the cursor).
-    func handOver() -> DictationEditTracker.Context? {
+    /// Detach before editing so synchronous proxy callbacks cannot turn our
+    /// own final revision into a Send or a cancellation.
+    func handOver() -> LiveFieldTyping? {
+        finishing = false
         abortPendingSendConfirmation()
-        guard let typing = typing ?? resumeLeftover() else { return nil }
-        self.typing = nil
-        let typed = !typing.typed.isEmpty
-        guard typing.takeBack(), typed else {
-            if typed { KeyboardProbeLog.shared.write("live: field changed, the dictation goes in at the cursor") }
-            return nil
-        }
-        didEdit()
-        let before = typing.base ?? target.documentContextBeforeInput
-        let after = target.documentContextAfterInput
-        return DictationEditTracker.Context(
-            before: before,
-            after: after,
-            hasText: !(before ?? "").isEmpty || !(after ?? "").isEmpty
-        )
+        let draft = typing ?? resumeLeftover()
+        typing = nil
+        return draft?.canFinish == true ? draft : nil
     }
 
     /// The words an earlier keyboard left when it hid (`LiveDictationSettings.leftover`), for
@@ -158,6 +156,15 @@ final class KeyboardLiveTyping {
         } else {
             nil
         }
+        if finishing, let candidate {
+            // Preserve the accepted text while the keyboard is hidden. A later
+            // delivery can replace it only after checking the field suffix.
+            LiveDictationSettings().leftover = (candidate, Date().timeIntervalSince1970)
+            typing = nil
+            finishing = false
+            abortPendingSendConfirmation()
+            return
+        }
         let removed = cancelAndReportRemoved()
         guard let candidate else { return }
         // Only record `leftover` when the host could not take `deleteBackward()` as it went
@@ -179,6 +186,7 @@ final class KeyboardLiveTyping {
 
     /// Cancelled, failed, nothing heard, or the keyboard hiding: the live words come out.
     func cancel() {
+        finishing = false
         _ = cancelAndReportRemoved()
     }
 

@@ -2801,6 +2801,30 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertFalse(EmptyCapture.endsQuietly(NSError(domain: NSOSStatusErrorDomain, code: 560_557_684)))
     }
 
+    func testFinishKeepsDraftDuringTranscriptionAndDeliversItOnEmptyDecode() async throws {
+        let audio = FakeAudioManager()
+        let transcriber = ControlledTranscriber()
+        let bridge = KeyboardBridge(defaults: defaults)
+        let controller = DictationController(
+            audio: audio, keyboardBridge: bridge, transcriber: transcriber,
+            transcriberFactory: { transcriber }, autoPrepareOnInit: false
+        )
+        controller.prepareModel()
+        try await settle()
+        await transcriber.armSuspension()
+        controller.startRecording(keyboardJobID: "keep-draft", styleOverride: .verbatim)
+        try await settle()
+        controller.liveWords = "Hello សួស្តី"
+        controller.finishRecording()
+        XCTAssertEqual(controller.phase, .transcribing)
+        XCTAssertEqual(controller.liveWords, "Hello សួស្តី")
+        await transcriber.resumeSuspended(with: "   ")
+        try await settle()
+        XCTAssertEqual(controller.transcript, "Hello សួស្តី")
+        XCTAssertEqual(bridge.snapshot().transcript, "Hello សួស្តី")
+        XCTAssertTrue(controller.liveWords.isEmpty)
+    }
+
     func testNoSpeechEndsTheKeyboardDictationQuietly() async throws {
         let now = 40_000.0
         let audio = FakeAudioManager()
