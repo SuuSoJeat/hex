@@ -18,9 +18,8 @@ After installation TinyASR takes priority in Hex, warm sessions and independent
 keyboard dictation. With Automatic, English or Khmer selected, speak both languages
 in one recording without switching keyboards. Other languages keep the usual engine.
 Hex reads both decoders' word times, keeping Khmer syllables together and filling
-gaps with English words. Overlapping predictions can still miss a switch. The
-keyboard shows the final result after recording instead of a single-language live
-preview. Open Hex once after updating to move an existing download to the App Group.
+gaps with English words. Overlapping predictions can still miss a switch. During independent keyboard dictation, Live words streams both languages
+into the bar or field. The final pass uses the full recording and can revise the preview. Open Hex once after updating to move an existing download to the App Group.
 Turning the switch off keeps the files for reuse. Remove TinyASR deletes them.
 If Khmer is unavailable with your other engines, switch Dictation language back
 to Automatic.
@@ -281,7 +280,7 @@ dictionary on the iPhone (`TranscriptFormatter.insertionText`).
 ## While the keyboard records: Live words (Settings › Dictation, iOS 26+)
 
 While the keyboard records by itself (in-keyboard dictation),
-the capture's chunks also go to Apple's `SpeechAnalyzer` as they arrive
+TinyASR streams both languages when selected. Otherwise the capture's chunks also go to Apple's `SpeechAnalyzer` as they arrive
 (`AppleLiveTranscriber`: `SpeechTranscriber` with volatile and fast results, or
 `DictationTranscriber`'s progressive long dictation for its languages), only when the
 language's model is already on the iPhone: it never downloads one. **Live words** is
