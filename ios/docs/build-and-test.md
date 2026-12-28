@@ -13,8 +13,8 @@ xcodebuild test -project HEXMobile.xcodeproj -scheme HEXMobile -destination "id=
 ### TinyASR for local iPhone and Apple Silicon simulator builds
 
 The optional TinyASR runtime is GPL-3.0-or-later. Only Debug builds with the
-native library prepared include the Labs switch. Release builds and the
-keyboard extension do not link it. From `ios/`, using Rust via rustup, run
+native library prepared include the Labs switch. The app and keyboard both link it in these
+Debug builds. Release builds omit it. From `ios/`, using Rust via rustup, run
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim

@@ -212,6 +212,13 @@ final class KeyboardViewController: UIInputViewController {
             // Settings › Dictation › Speech model in keyboard: last, and it loads off the main thread.
             // After a memory warning it loads nothing, and says so.
             if let self, self.isShown, self.hasFullAccess {
+                #if canImport(HexTinyASR)
+                if LanguageSettings().tinyASRCandidate != nil {
+                    KeyboardParakeet.shared.releaseForOtherModel()
+                    KeyboardCohereNano.shared.releaseIfUnused()
+                    return
+                }
+                #endif
                 if KeyboardCohereNano.wantsTakeover() {
                     KeyboardParakeet.shared.releaseForOtherModel()
                     KeyboardCohereNano.shared.warmUp(memoryWarned: self.memoryWarned)

@@ -47,7 +47,9 @@ nonisolated enum DictationEngine: Equatable, Sendable {
         switch self {
         case .appleSpeech, .onDeviceRecognizer:
             !keyboardNeedsHex
-        case .undecided, .parakeetV2, .parakeetUltra, .cohereNano, .tinyASR:
+        case .tinyASR:
+            true
+        case .undecided, .parakeetV2, .parakeetUltra, .cohereNano:
             false
         }
     }

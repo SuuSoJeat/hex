@@ -346,8 +346,7 @@ extension DictationController {
     #if canImport(HexTinyASR)
     private static func tinyASRCandidate() -> TinyASRTranscriber? {
         guard TinyASRDownload.shared.active else { return nil }
-        let settings = LanguageSettings()
-        return TinyASRTranscriber(language: settings.dictationLanguage ?? settings.keyboardDictationLanguage())
+        return LanguageSettings().tinyASRCandidate
     }
 
     func tinyASRChanged() {

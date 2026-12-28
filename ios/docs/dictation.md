@@ -14,13 +14,16 @@ turn on Settings › Labs › TinyASR to download the English–Khmer model and
 Silero speech detector over Wi-Fi (32 MB total). Hex verifies both files
 against pinned SHA-256 digests. Speech stays on the phone.
 
-After installation, TinyASR takes priority in Hex and warm keyboard sessions.
-Choose Khmer or English in Dictation language to lock the decoder. Automatic
-tries both unless it follows a specific keyboard language. Other language
-choices keep the usual engine. The keyboard's independent dictation path
-is unchanged. Turning the switch off keeps the files for reuse. Remove
-TinyASR deletes them. If Khmer is unavailable with your other engines,
-switch Dictation language back to Automatic.
+After installation TinyASR takes priority in Hex, warm sessions and independent
+keyboard dictation. With Automatic, English or Khmer selected, speak both languages
+in one recording without switching keyboards. Other languages keep the usual engine.
+Hex reads both decoders' word times, keeping Khmer syllables together and filling
+gaps with English words. Overlapping predictions can still miss a switch. The
+keyboard shows the final result after recording instead of a single-language live
+preview. Open Hex once after updating to move an existing download to the App Group.
+Turning the switch off keeps the files for reuse. Remove TinyASR deletes them.
+If Khmer is unavailable with your other engines, switch Dictation language back
+to Automatic.
 
 ## App status and engines
 

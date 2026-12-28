@@ -594,6 +594,20 @@ nonisolated final class FootprintPeak: @unchecked Sendable {
 @available(iOS 26.0, *)
 enum KeyboardTranscription {
     static func transcribe(_ url: URL, hints: [String], audioSeconds: Double) async throws -> (String, SpeechLanguage, String) {
+        #if canImport(HexTinyASR)
+        if let tiny = LanguageSettings().tinyASRCandidate {
+            await MainActor.run {
+                KeyboardParakeet.shared.releaseForOtherModel()
+                KeyboardCohereNano.shared.releaseIfUnused()
+            }
+            try await tiny.load()
+            let text = try await tiny.transcribe(url)
+            let id = await tiny.lastTranscriptLanguage ?? tiny.languageIdentifier
+            let language = SpeechLanguage(locale: Locale(identifier: id), module: .speech)
+            noteLanguage(language)
+            return (text, language, "TinyASR (keyboard)")
+        }
+        #endif
         if CohereNanoSettings().isEnabled,
            let cohere = await KeyboardCohereNano.shared.transcribe(url, audioSeconds: audioSeconds) {
             noteLanguage(cohere.language)

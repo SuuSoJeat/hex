@@ -82,7 +82,12 @@ nonisolated struct KeyboardSelfDictation {
         // tap can say so with Open Hex instead of failing through the capture.
         if KeyboardCaptureAvailability(defaults: defaults).isUnavailable { return .webCapture }
         let languages = LanguageSettings(defaults: defaults)
-        if languages.keyboardNeedsHex(now: now) {
+        #if canImport(HexTinyASR)
+        let needsApple = languages.tinyASRCandidate == nil
+        #else
+        let needsApple = true
+        #endif
+        if needsApple && languages.keyboardNeedsHex(now: now) {
             return languages.keyboardLanguageUnavailable ? .languageUnavailable : .speechModel
         }
         if !hasMemoryToStart || Self.simulatesShortMemory(defaults) {

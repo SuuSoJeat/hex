@@ -158,6 +158,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.keyboard
         PRODUCT_NAME: HEXKeyboard
         SKIP_INSTALL: YES
+      configs:
+        Debug:
+          SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/TinyASR/target/$(PLATFORM_NAME)
+          LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/TinyASR/target/$(PLATFORM_NAME)
   HEXWidgets:
     type: app-extension
     platform: iOS

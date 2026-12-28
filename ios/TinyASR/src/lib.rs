@@ -47,42 +47,76 @@ unsafe extern "C" fn hex_asr_decode(
     model: &Models,
     pcm: *const f32,
     n: usize,
-    language: u8,
     detected: &mut u8,
 ) -> *mut c_char {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let langs: &[&str] = match language {
-            1 => &["km"],
-            2 => &["en"],
-            _ => &[],
+        let samples = unsafe { std::slice::from_raw_parts(pcm, n) };
+        // Automatic picks a single winner per utterance, which can drop
+        // speech in the other script. Decode both on the same time axis.
+        let decode = |language| {
+            Transcription::new(model, samples, &[language], DEFAULT_BEAM)
+                .flatten()
+                .collect::<Vec<_>>()
         };
-        let mut pieces = Transcription::new(
-            model,
-            unsafe { std::slice::from_raw_parts(pcm, n) },
-            langs,
-            DEFAULT_BEAM,
-        );
-        let mut text = String::new();
-        let mut khmer = 0.;
-        let mut english = 0.;
-        while let Some(words) = pieces.next() {
-            let duration = if pieces.lang() == "km" {
-                &mut khmer
-            } else {
-                &mut english
-            };
-            for word in words {
-                *duration += word.end - word.start;
-                if !word.join && !text.is_empty() {
-                    text.push(' ');
-                }
-                text.push_str(&word.text);
+        let mut words = decode("km");
+        let english = decode("en");
+        let is_khmer = |word: &tinyasr::Word| {
+            word.text
+                .chars()
+                .any(|c| ('\u{1780}'..='\u{17ff}').contains(&c))
+        };
+        if !words.iter().any(is_khmer) {
+            if !english.is_empty() {
+                words = english;
             }
+        } else {
+            // Khmer's vocabulary also contains Latin words. Keep those and
+            // fill uncovered spans only, allowing for timestamp jitter.
+            let mut extra = Vec::new();
+            for word in english {
+                let i = words.partition_point(|w| w.start < word.start);
+                let left = i == 0 || words[i - 1].end + 0.16 <= word.start;
+                let right = i == words.len() || word.end + 0.16 <= words[i].start;
+                if left && right {
+                    extra.push(word);
+                }
+            }
+            // Long Khmer context can suppress a complete English phrase in
+            // both passes. Retry uncovered intervals in isolation so the VAD
+            // can still reject silence. Leave a margin around observed words.
+            for pair in words.windows(2) {
+                let start = pair[0].end + 0.24;
+                let end = pair[1].start - 0.24;
+                if end - start < 1.0 || extra.iter().any(|w| w.start >= start && w.start < end) {
+                    continue;
+                }
+                let range = (start * 16000.) as usize..(end * 16000.) as usize;
+                if let Some(clip) = samples.get(range) {
+                    for mut word in Transcription::new(model, clip, &["en"], DEFAULT_BEAM).flatten()
+                    {
+                        word.start += start;
+                        word.end += start;
+                        extra.push(word);
+                    }
+                }
+            }
+            words.extend(extra);
+            words.sort_by(|a, b| a.start.total_cmp(&b.start));
         }
-        // The Khmer decoder also emits English words. A Latin-only result
-        // should still use English formatting and vocabulary downstream.
-        let has_khmer = text.chars().any(|c| ('\u{1780}'..='\u{17ff}').contains(&c));
-        let detected = if has_khmer && khmer > english { 1 } else { 2 };
+        let mut text = String::new();
+        let mut balance = 0.0;
+        let mut previous = false;
+        for word in words {
+            let khmer = is_khmer(&word);
+            let duration = word.end - word.start;
+            balance += if khmer { duration } else { -duration };
+            if !text.is_empty() && (!word.join || (khmer && !previous)) {
+                text.push(' ');
+            }
+            text.push_str(&word.text);
+            previous = khmer;
+        }
+        let detected = if balance > 0.0 { 1 } else { 2 };
         (CString::new(text).ok(), detected)
     }));
     if let Ok((Some(text), lang)) = result {

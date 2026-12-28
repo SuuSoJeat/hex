@@ -269,6 +269,14 @@ struct DictationSettingsPage: View {
                 HexWordsRows(isOn: customVocabularyOn)
             }
 
+            #if canImport(HexTinyASR)
+            if TinyASRDownload.shared.active {
+                SettingsCard {
+                    Text("TinyASR recognizes Khmer and English together in Hex and the keyboard. Other languages use the settings below.")
+                        .padding(16)
+                }
+            }
+            #endif
             SettingsCard {
                 SettingsToggleRow(
                     title: String(localized: "Speech model in keyboard"),

@@ -1,13 +1,28 @@
 #if canImport(HexTinyASR)
+import AVFoundation
 import XCTest
 @testable import HEX
 
 final class TinyASRTests: XCTestCase {
     func testLanguageSelection() {
-        XCTAssertEqual(TinyASRTranscriber(language: nil)?.mode, 0)
-        XCTAssertEqual(TinyASRTranscriber(language: "km-KH")?.mode, 1)
-        XCTAssertEqual(TinyASRTranscriber(language: "en-GB")?.mode, 2)
-        XCTAssertNil(TinyASRTranscriber(language: "fr-FR"))
+        let suite = "TinyASRTests-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = LanguageSettings(defaults: defaults)
+        settings.supportedDictationLanguages = ["en-US"]
+        settings.keyboardLanguages = [.english, .khmer]
+        settings.dictationFollowsKeyboard = true
+        settings.currentKeyboardLanguage = .khmer
+        XCTAssertNil(settings.tinyASRCandidate)
+        settings.tinyASRReady = true
+        XCTAssertEqual(settings.keyboardDictationLanguage(), "km-KH")
+        XCTAssertNotNil(settings.tinyASRCandidate)
+        settings.currentKeyboardLanguage = .english
+        XCTAssertNotNil(settings.tinyASRCandidate)
+        settings.dictationLanguage = "fr-FR"
+        XCTAssertNil(settings.tinyASRCandidate)
+        settings.tinyASRReady = false
+        XCTAssertEqual(settings.supportedDictationLanguages, ["en-US"])
     }
 
     func testRejectsTruncationAndWrongDigest() {
@@ -33,10 +48,30 @@ final class TinyASRTests: XCTestCase {
         XCTAssertEqual(secondLanguage, "en-US")
         XCTAssertTrue(second.localizedCaseInsensitiveContains("dictate"))
 
-        let fixed = try XCTUnwrap(TinyASRTranscriber(language: "km-KH", directory: URL(filePath: path)))
-        try await fixed.prepare { _ in }
-        let khmerOnly = try await fixed.transcribe(URL(filePath: khmer))
-        XCTAssertTrue(khmerOnly.unicodeScalars.contains { (0x1780...0x17ff).contains($0.value) })
+        let en = try StreamingAudioResampler.loadMono16kHz(from: english)
+        let km = try StreamingAudioResampler.loadMono16kHz(from: URL(filePath: khmer))
+        let mixed = URL.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: mixed) }
+        for (id, samples) in [("en-US", en + km + en), ("km-KH", km + en + km)] {
+            try write(samples, to: mixed)
+            let bilingual = try XCTUnwrap(TinyASRTranscriber(language: id, directory: URL(filePath: path)))
+            try await bilingual.load()
+            let result = try await bilingual.transcribe(mixed)
+            let parts = result.lowercased().components(separatedBy: "dictate")
+            XCTAssertEqual(parts.count, id == "en-US" ? 3 : 2)
+            for part in id == "en-US" ? Array(parts.dropFirst().prefix(1)) : parts {
+                XCTAssertTrue(part.unicodeScalars.contains { (0x1780...0x17ff).contains($0.value) })
+            }
+        }
+    }
+
+    private func write(_ samples: [Float], to url: URL) throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+        let frames = AVAudioFrameCount(samples.count)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        buffer.floatChannelData![0].update(from: samples, count: samples.count)
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
     }
 }
 #endif
