@@ -1,4 +1,5 @@
 #if canImport(HexTinyASR)
+import AVFAudio
 import Foundation
 import SwiftUI
 
@@ -8,6 +9,49 @@ extension TinyASRTranscriber: LocalTranscribing {
     func prepare(progressHandler: @escaping @Sendable (ModelPreparationProgress) -> Void) async throws {
         progressHandler(.init(fractionCompleted: 0.5, detail: String(localized: "Loading TinyASR")))
         try load()
+    }
+}
+
+/// A bounded, preview-only tap. The recorder still owns the complete audio for Stop.
+@MainActor
+final class TinyASRMicrophonePreview {
+    private let engine = AVAudioEngine()
+    private let continuation: AsyncStream<[Float]>.Continuation
+    let chunks: AsyncStream<[Float]>
+    let sampleRate: Double
+
+    init?() {
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0,
+              format.sampleRate == input.inputFormat(forBus: 0).sampleRate,
+              format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else { return nil }
+        sampleRate = format.sampleRate
+        (chunks, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(16))
+        input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(continuation))
+        do {
+            try engine.start()
+        } catch {
+            stop()
+            return nil
+        }
+    }
+
+    nonisolated static func tap(_ output: AsyncStream<[Float]>.Continuation) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+            output.yield(Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))))
+        }
+    }
+
+    // A route may start the engine without ever calling its tap. Close the
+    // stream to let the controller use the recording-file fallback.
+    func endIfSilent() { continuation.finish() }
+
+    func stop() {
+        continuation.finish()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
     }
 }
 

@@ -126,6 +126,13 @@ final class LiveDictationText: ObservableObject {
 /// the keyboard reads them: Show what I say (the words over the keys, on by default) and
 /// Type as I speak (the words typed into the field, off by default).
 nonisolated struct LiveDictationSettings {
+    // Only the preview path and outcome, never the words or audio.
+    static let outcomeKey = "liveDictation.lastPreviewOutcome"
+
+    func note(_ outcome: String) {
+        defaults?.set(outcome, forKey: Self.outcomeKey)
+    }
+
     static let previewKey = "settings.liveDictationPreview"
     static let typingKey = "settings.liveDictationTyping"
     static let leftoverKey = "liveDictation.leftover"

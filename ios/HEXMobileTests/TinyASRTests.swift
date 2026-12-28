@@ -4,6 +4,38 @@ import XCTest
 @testable import HEX
 
 final class TinyASRTests: XCTestCase {
+    @MainActor
+    func testMicrophoneBuffersProduceWordsBeforeEndOfSpeech() async throws {
+        guard let path = ProcessInfo.processInfo.environment["HEX_TINYASR_DIR"] else {
+            throw XCTSkip("Supply TinyASR files.")
+        }
+        let model = try XCTUnwrap(TinyASRTranscriber(language: nil, directory: URL(filePath: path)))
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "term-hex-1", withExtension: "wav"))
+        let samples = try StreamingAudioResampler.loadMono16kHz(from: url)
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let (chunks, output) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let tap = TinyASRMicrophonePreview.tap(output)
+        var iterator = chunks.makeAsyncIterator()
+        let converter = try StreamingAudioResampler(inputSampleRate: format.sampleRate)
+        var firstWordAt: Int?
+        for i in stride(from: 0, to: samples.count - 1600, by: 1600) {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800))
+            buffer.frameLength = 4800
+            let input = try XCTUnwrap(buffer.floatChannelData?[0])
+            for frame in 0..<4800 { input[frame] = samples[i + frame / 3] }
+            tap(buffer, AVAudioTime(sampleTime: AVAudioFramePosition(i * 3), atRate: 48000))
+            let chunk = await iterator.next()
+            var mono: [Float] = []
+            try XCTUnwrap(chunk).withUnsafeBufferPointer { source in
+                try converter.append(floats: source) { mono.append(contentsOf: $0) }
+            }
+            let words = try await model.preview(mono)
+            if !words.isEmpty && firstWordAt == nil { firstWordAt = i + 1600 }
+        }
+        XCTAssertLessThan(try XCTUnwrap(firstWordAt), samples.count)
+        output.finish()
+    }
+
     func testGrowingRecordingAndKeyboardPreview() async throws {
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }

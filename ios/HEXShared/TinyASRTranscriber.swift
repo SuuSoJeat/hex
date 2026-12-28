@@ -153,10 +153,9 @@ final class TinyASRLiveSource: LiveTranscriptSource {
             fail("TinyASR resampling failed")
             return
         }
-        guard pending.count <= 4 * 16_000 else {
-            fail("TinyASR preview fell behind")
-            return
-        }
+        // A delayed first load must not permanently disable the preview.
+        // Drop only stale preview samples. The independent WAV remains complete.
+        if pending.count > 4 * 16_000 { pending = Array(pending.suffix(2 * 16_000)) }
         pushIfReady()
     }
 

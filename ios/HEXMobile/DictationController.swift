@@ -124,6 +124,9 @@ final class DictationController {
     var transcript = ""
     var transcriptProcessing = ""
     var liveWords = ""
+    #if canImport(HexTinyASR)
+    @ObservationIgnored private var previewMic: TinyASRMicrophonePreview?
+    #endif
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored var audioLevel: Float = 0
     @ObservationIgnored var loudnessDB: Float = -120
@@ -951,22 +954,59 @@ final class DictationController {
     private func startMetering(for generation: UInt64) {
         stopMetering()
         #if canImport(HexTinyASR)
-        if LiveDictationSettings().wantsLiveWords, let tiny = transcriber as? TinyASRTranscriber,
+        let liveSettings = LiveDictationSettings()
+        if liveSettings.wantsLiveWords, let tiny = transcriber as? TinyASRTranscriber,
            let session = capture.activeSession, !session.copyToPasteboard {
+            if audio is SystemAudioManager { previewMic = TinyASRMicrophonePreview() }
+            let mic = previewMic
+            liveSettings.note("App · TinyASR waiting for words")
             let url = session.capture.url
             previewTask = Task { [weak self] in
                 await tiny.resetPreview()
+                if let mic, let converter = try? StreamingAudioResampler(inputSampleRate: mic.sampleRate) {
+                    let watchdog = Task {
+                        try? await Task.sleep(for: .seconds(1))
+                        guard !Task.isCancelled else { return }
+                        mic.endIfSilent()
+                    }
+                    defer { watchdog.cancel() }
+                    for await chunk in mic.chunks {
+                        watchdog.cancel()
+                        guard !Task.isCancelled, self?.capture.activeSession?.generation == generation else { return }
+                        var samples: [Float] = []
+                        do {
+                            try chunk.withUnsafeBufferPointer { input in
+                                try converter.append(floats: input) { samples.append(contentsOf: $0) }
+                            }
+                        } catch { break }
+                        guard !samples.isEmpty else { continue }
+                        guard let words = try? await tiny.preview(samples) else { break }
+                        guard !Task.isCancelled, self?.capture.activeSession?.generation == generation else { return }
+                        if !words.isEmpty {
+                            if self?.liveWords.isEmpty == true { liveSettings.note("App · Live microphone words received") }
+                            self?.liveWords = words
+                        }
+                    }
+                    guard !Task.isCancelled else { return }
+                    mic.stop()
+                    self?.previewMic = nil
+                    await tiny.resetPreview()
+                }
+                liveSettings.note("App · Waiting for recording data")
                 guard let reader = try? TinyASRRecordingPreview(url: url) else { return }
                 while !Task.isCancelled, self?.capture.activeSession?.generation == generation {
                     guard let samples = try? await reader.nextSamples() else { return }
                     if !samples.isEmpty, !Task.isCancelled,
                        let words = try? await tiny.preview(samples), !words.isEmpty,
                        !Task.isCancelled, self?.capture.activeSession?.generation == generation {
+                        if self?.liveWords.isEmpty == true { liveSettings.note("App · Live recording words received") }
                         self?.liveWords = words
                     }
                     try? await Task.sleep(for: .milliseconds(150))
                 }
             }
+        } else if capture.activeSession?.copyToPasteboard == false {
+            liveSettings.note(liveSettings.wantsLiveWords ? "App · TinyASR not selected" : "App · Live words off")
         }
         #endif
         meterTask = Task { [weak self] in
@@ -1004,6 +1044,10 @@ final class DictationController {
     private func stopMetering() {
         previewTask?.cancel()
         previewTask = nil
+        #if canImport(HexTinyASR)
+        previewMic?.stop()
+        previewMic = nil
+        #endif
         liveWords = ""
         meterTask?.cancel()
         meterTask = nil

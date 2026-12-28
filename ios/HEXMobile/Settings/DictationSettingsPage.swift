@@ -60,6 +60,7 @@ struct DictationSettingsPage: View {
     /// Keep mic warm stays on the page once picked, even Off where it would hide.
     @State private var keepsWarmRow = false
 
+    @AppStorage(LiveDictationSettings.outcomeKey, store: KeyboardBridge.sharedDefaults) private var previewOutcome = ""
     @AppStorage(OpenAICleanup.lastResultKey, store: KeyboardBridge.sharedDefaults) private var lastResult = ""
     @AppStorage(OpenAICleanup.enabledKey, store: KeyboardBridge.sharedDefaults) private var usesOpenAI = false
 
@@ -213,7 +214,7 @@ struct DictationSettingsPage: View {
                 SettingsCard {
                     SettingsAdaptiveRow(
                         title: String(localized: "Live words"),
-                        detail: liveMode.detail
+                        detail: previewOutcome.isEmpty ? liveMode.detail : [liveMode.detail, previewOutcome].compactMap { $0 }.joined(separator: "\n")
                     ) {
                         SettingsSegments(
                             items: LiveDictationMode.allCases,

@@ -55,7 +55,10 @@ final class KeyboardLiveDictation {
         let settings = LiveDictationSettings()
         // Words an earlier keyboard left are another dictation's: never replaced by this one's.
         if settings.leftover != nil { settings.leftover = nil }
-        guard settings.wantsLiveWords else { return nil }
+        guard settings.wantsLiveWords else {
+            settings.note("Keyboard · Live words off")
+            return nil
+        }
         #if canImport(HexTinyASR)
         if LanguageSettings().tinyASRCandidate != nil {
             KeyboardParakeet.shared.releaseForOtherModel()
@@ -64,10 +67,12 @@ final class KeyboardLiveDictation {
         #endif
         let available = os_proc_available_memory()
         guard available == 0 || available >= headroomNeeded else {
+            settings.note("Keyboard · Not enough memory for preview")
             KeyboardProbeLog.shared.write("live: skipped, short of memory \(KeyboardProbeLog.memory())")
             return nil
         }
         let live = KeyboardLiveDictation(text: text, sampleRate: sampleRate, settings: settings)
+        settings.note("Keyboard · Waiting for words")
         live.resolve()
         return live
     }
@@ -104,6 +109,7 @@ final class KeyboardLiveDictation {
     /// iOS warned the keyboard about memory: the recogniser goes, the dictation goes on.
     func memoryWarning() {
         guard !stopped else { return }
+        settings.note("Keyboard · Preview stopped for memory warning")
         KeyboardProbeLog.shared.write("live: stopped for a memory warning")
         stop()
     }
@@ -122,6 +128,7 @@ final class KeyboardLiveDictation {
                 giveUp("TinyASR audio format")
                 return
             }
+            settings.note("Keyboard · TinyASR waiting for words")
             attach(source)
             return
         }
@@ -185,12 +192,23 @@ final class KeyboardLiveDictation {
     private func received(_ transcript: LiveTranscript) {
         guard !stopped else { return }
         let available = os_proc_available_memory()
-        if available > 0, available < Self.floor {
+        // TinyASR reuses the already loaded preview model at Stop. The 24 MB
+        // reservation for loading a separate final recognizer does not apply.
+        var floor = Self.floor
+        #if canImport(HexTinyASR)
+        if source is TinyASRLiveSource { floor = 12 * 1_048_576 }
+        #endif
+        if available > 0, available < floor {
             KeyboardProbeLog.shared.write("live: stopped, short of memory \(KeyboardProbeLog.memory())")
+            settings.note("Keyboard · Preview stopped for low memory")
+            latest = transcript
             stop()
             return
         }
-        if firstWordsAt == nil, !transcript.isEmpty { firstWordsAt = Date() }
+        if firstWordsAt == nil, !transcript.isEmpty {
+            firstWordsAt = Date()
+            settings.note("Keyboard · Live words received")
+        }
         latest = transcript
         peakFootprint = max(peakFootprint, KeyboardParakeet.memory().footprint)
         // A recogniser's results come in bursts, a word at a time: the screen takes the last.
@@ -221,6 +239,7 @@ final class KeyboardLiveDictation {
 
     private func giveUp(_ reason: String) {
         guard !stopped else { return }
+        settings.note("Keyboard · Live recognizer unavailable")
         KeyboardProbeLog.shared.write("live: none for this dictation (\(reason))")
         stop()
         // Without words, the keys come back as they are without the preview.
