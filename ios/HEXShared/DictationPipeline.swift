@@ -130,9 +130,10 @@ nonisolated struct GreeklishSettings {
 /// `cleanupOverride` in the host app), `refine` (Clean up with Apple Intelligence, only in the app),
 /// translation, the style (`TranscriptFormatter`, with Format lists' `SpokenLists` and Spoken
 /// punctuation's `SpokenPunctuation` inside it), the spellings again, Lowercase, then French spacing
-/// (`FrenchSpacing`, in every style but Verbatim). Every step run in `HEXKeyboard` is deterministic
-/// string processing with no cleanup model in memory.
+/// (`FrenchSpacing`, in every style but Verbatim). Optional OpenAI cleanup runs before translation
+/// and falls back to the usual refinement path if no edit is available.
 nonisolated struct DictationPipeline: Sendable {
+    var openAI: OpenAICleanup?
     var style: DictationStyle
     /// The dictation language (BCP 47).
     var language: String
@@ -169,6 +170,7 @@ nonisolated struct DictationPipeline: Sendable {
     /// `DictationController` and `KeyboardLocalDictation` so neither path re-reads defaults mid-flight.
     struct Preferences: Equatable, Sendable {
         var style: DictationStyle
+        var openAI: OpenAICleanup?
         var vocabulary: [String] = []
         var corrections: [DictationCorrection] = []
         var replacements: [DictationCorrection] = []
@@ -274,6 +276,7 @@ nonisolated struct DictationPipeline: Sendable {
             translationEngine: translationEngine,
             locale: locale
         )
+        openAI = preferences.openAI
     }
 
     /// Each step's text, for Record typing logs.
@@ -373,7 +376,12 @@ nonisolated struct DictationPipeline: Sendable {
                 tagged = deterministic
             }
         }
-        let refined = await refine?(tagged) ?? tagged
+        let refined: String
+        if style != .verbatim, let openAI, let edited = await openAI.edit(tagged) {
+            refined = edited
+        } else {
+            refined = await refine?(tagged) ?? tagged
+        }
         let outcome = await DictationTranslator.translate(
             refined,
             source: source,

@@ -709,6 +709,16 @@ final class KeyboardViewController: UIInputViewController {
             let language = LanguageLearning.dictationCode(LanguageSettings().effectiveDictationLanguage)
             return TypingJournal.sharedIfEnabled()?.dictationCorrections(language: language) ?? []
         }
+        localDictation.allowsRemoteCleanup = { [weak self] in
+            guard let self, self.hasFullAccess else { return false }
+            let proxy = self.textDocumentProxy
+            return !ClipboardPrivacy.isSensitiveField(
+                isSecureTextEntry: proxy.isSecureTextEntry,
+                textContentType: proxy.textContentType,
+                keyboardType: proxy.keyboardType,
+                autocorrectionType: proxy.autocorrectionType
+            )
+        }
         localDictation.currentDocument = { [weak self] in self?.currentDocument }
         localDictation.liveText = viewModel.liveText
         localDictation.onPhaseChange = { [weak self] in

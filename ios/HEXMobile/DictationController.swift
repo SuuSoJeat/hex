@@ -627,7 +627,7 @@ final class DictationController {
         let usesCleanup = cleanupSettings.isEnabled
         let language = transcriptionLanguageID
         let activeEngine = engine
-        let preferences = DictationPipeline.Preferences.current(
+        var preferences = DictationPipeline.Preferences.current(
             style: effectiveStyle,
             vocabulary: customVocabularySettings,
             corrections: learnedDictationCorrections(language),
@@ -640,6 +640,7 @@ final class DictationController {
             greeklish: greeklishSettings,
             period: periodSettings
         )
+        preferences.openAI = OpenAICleanup.current()
         if preferences.cleanupTagger && effectiveStyle != .verbatim && SpeechLanguagePicker.isEnglish(language) {
             cleanupTagger.prepare()
         }

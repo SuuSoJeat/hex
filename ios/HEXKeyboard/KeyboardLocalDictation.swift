@@ -272,6 +272,7 @@ final class KeyboardLocalDictation {
     var corrections: () -> [DictationCorrection] = { [] }
     /// The field the keyboard is in, read when a dictation starts.
     var currentDocument: () -> UUID? = { nil }
+    var allowsRemoteCleanup: () -> Bool = { false }
 
     /// Updates the active job's style when the user cycles style on the recording panel.
     func updateActiveStyle(_ style: DictationStyle) {
@@ -585,10 +586,11 @@ final class KeyboardLocalDictation {
         let jobID = UUID().uuidString
         let requestedAt = Date()
         let requestedTime = requestedAt.timeIntervalSince1970
-        let preferences = DictationPipeline.Preferences.current(
+        var preferences = DictationPipeline.Preferences.current(
             style: KeyboardBridge().style,
             corrections: corrections()
         )
+        if allowsRemoteCleanup() { preferences.openAI = OpenAICleanup.current() }
         let job = Job(id: jobID, document: currentDocument(), preferences: preferences)
         let timeline = CaptureTimeline(
             pressedAt: min(pressedAt ?? requestedTime, requestedTime),
