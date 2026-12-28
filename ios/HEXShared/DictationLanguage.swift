@@ -29,6 +29,24 @@ nonisolated struct LanguageSettings {
         static let keyboardModelStrike = "settings.dictationLanguage.keyboardModelStrike"
     }
 
+    var tinyASRReady: Bool {
+        get {
+            #if canImport(HexTinyASR)
+            defaults?.bool(forKey: "tinyASR.ready") ?? false
+            #else
+            false
+            #endif
+        }
+        nonmutating set { defaults?.set(newValue, forKey: "tinyASR.ready") }
+    }
+
+    #if canImport(HexTinyASR)
+    var tinyASRCandidate: TinyASRTranscriber? {
+        guard tinyASRReady else { return nil }
+        return TinyASRTranscriber(language: dictationLanguage ?? keyboardDictationLanguage())
+    }
+    #endif
+
     static let maxRecent = 5
     /// How long a language whose speech model wouldn't install stays set aside before Hex
     /// tries it again: Apple's downloads that fail tend to keep failing for days.
@@ -111,7 +129,13 @@ nonisolated struct LanguageSettings {
     /// Every language Apple Speech transcribes here (BCP 47), as last listed, so the
     /// keyboard can offer only those without asking Speech.
     var supportedDictationLanguages: [String] {
-        get { defaults?.stringArray(forKey: Key.supported) ?? [] }
+        get {
+            var supported = defaults?.stringArray(forKey: Key.supported) ?? []
+            if tinyASRReady {
+                for id in ["en-US", "km-KH"] where !supported.contains(id) { supported.append(id) }
+            }
+            return supported
+        }
         nonmutating set { defaults?.set(newValue, forKey: Key.supported) }
     }
 

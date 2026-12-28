@@ -55,6 +55,9 @@ final class KeyboardLiveDictation {
         let settings = LiveDictationSettings()
         // Words an earlier keyboard left are another dictation's: never replaced by this one's.
         if settings.leftover != nil { settings.leftover = nil }
+        #if canImport(HexTinyASR)
+        if LanguageSettings().tinyASRCandidate != nil { return nil }
+        #endif
         guard settings.wantsLiveWords else { return nil }
         let available = os_proc_available_memory()
         guard available == 0 || available >= headroomNeeded else {
