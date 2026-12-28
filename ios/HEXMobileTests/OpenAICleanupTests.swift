@@ -2,6 +2,23 @@ import XCTest
 @testable import HEX
 
 final class OpenAICleanupTests: XCTestCase {
+    func testModelSelectionAndExistingOverrides() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: OpenAICleanup.enabledKey)
+        XCTAssertEqual(OpenAICleanup.current(defaults)?.model, "gpt-luna-latest")
+        let models = OpenAICleanup.Model.allCases.filter { $0 != .latest }.map(\.rawValue)
+        XCTAssertEqual(models, ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"])
+        for id in models + ["gpt-4.1-mini", "custom-model"] {
+            defaults.set(id, forKey: OpenAICleanup.modelKey)
+            let config = try XCTUnwrap(OpenAICleanup.current(defaults))
+            let data = try XCTUnwrap(config.request("Hello", key: "fixture").httpBody)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(body["model"] as? String, id)
+        }
+    }
+
     func testOffByDefaultAndFourPresetsPlusCustom() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -55,6 +72,30 @@ final class OpenAICleanupTests: XCTestCase {
             throw URLError(.cancelled)
         }
         XCTAssertNil(disabled)
+    }
+
+    func testLatestLunaResolvesAndCachesOnlyVersionedModels() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: OpenAICleanup.enabledKey)
+        let config = try XCTUnwrap(OpenAICleanup.current(defaults))
+        var lookups = 0
+        for _ in 0..<2 {
+            let result = await config.edit("Hello", defaults: defaults, credential: { "fixture" }) { request in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                if request.url?.path == "/v1/models" {
+                    lookups += 1
+                    XCTAssertNil(request.httpBody)
+                    return (Data(#"{"data":[{"id":"gpt-6.9-luna"},{"id":"gpt-6.10-luna"},{"id":"gpt-7-luna-preview"},{"id":"gpt-8-sol"}]}"#.utf8), response)
+                }
+                let body = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any]
+                XCTAssertEqual(body?["model"] as? String, "gpt-6.10-luna")
+                return (Data(#"{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Hello."}]}]}"#.utf8), response)
+            }
+            XCTAssertEqual(result, "Hello.")
+        }
+        XCTAssertEqual(lookups, 1)
     }
 
     func testUnusableResponsesKeepLocalText() {

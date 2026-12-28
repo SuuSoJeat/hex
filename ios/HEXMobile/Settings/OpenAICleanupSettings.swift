@@ -59,6 +59,8 @@ private struct OpenAICleanupSettings: View {
                             return
                         }
                         key = ""
+                        KeyboardBridge.sharedDefaults?.removeObject(forKey: OpenAICleanup.cachedLuna)
+                        KeyboardBridge.sharedDefaults?.removeObject(forKey: OpenAICleanup.checkedLuna)
                         saved = true
                         error = false
                         status = ""
@@ -77,11 +79,31 @@ private struct OpenAICleanupSettings: View {
                 } header: { Text("API key") } footer: {
                     Text("Stored in this iPhone’s Keychain and shared with the Hex keyboard. Keyboard requests require Full Access.")
                 }
-                Section("Model") {
+                Section {
+                    Menu {
+                        ForEach(OpenAICleanup.Model.allCases, id: \.self) { option in
+                            Button {
+                                model = option.rawValue
+                            } label: {
+                                if model == option.rawValue {
+                                    Label(option.title, systemImage: "checkmark")
+                                } else {
+                                    Text(option.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        LabeledContent("Model", value: OpenAICleanup.Model(rawValue: model)?.title ?? "Custom")
+                    }
                     TextField("OpenAI model ID", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Use GPT-4.1 mini") { model = OpenAICleanup.defaultModel }
+                } footer: {
+                    if model == OpenAICleanup.Model.latest.rawValue {
+                        Text("Latest Luna checks your OpenAI models daily during cleanup. It uses the last known version or GPT-6 Luna if the list is unavailable.")
+                    } else {
+                        Text("Choose a model or enter a custom model ID. Availability and pricing depend on your OpenAI account.")
+                    }
                 }
                 Section {
                     Picker("Style", selection: $preset) {
