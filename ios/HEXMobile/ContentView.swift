@@ -799,6 +799,14 @@ struct ContentView: View {
 
                     Spacer()
 
+                    if showRecordingControls && !dictation.liveWords.isEmpty {
+                        Text(dictation.liveWords)
+                            .lineLimit(5)
+                            .truncationMode(.head)
+                            .foregroundStyle(HexTheme.textBase)
+                            .padding(.bottom, 16)
+                    }
+
                     // Centered unified dictation stage platter
                     VStack(spacing: 14) {
                         ZStack {

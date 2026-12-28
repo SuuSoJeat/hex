@@ -44,8 +44,12 @@ Hex reads both decoders' word times, keeping Khmer syllables together and fillin
 gaps with English words. Overlapping predictions can still miss a switch. During independent keyboard dictation, Live words streams both languages
 into the bar or field. The compact bar shows the newest two lines. If the field
 stops accepting live edits, subsequent words appear in the preview.
-For TinyASR recordings in the app, Hex reads the recorder's growing PCM file
-and shows partial words on Home. For warm keyboard jobs, the shared keyboard
+For TinyASR recordings in the app, a bounded microphone tap feeds the live
+recognizer independently of the final recording. If the tap cannot start or
+produces no buffers for the first second, Hex reads the growing recording.
+Home and the keyboard handoff screen show the words while recording.
+Settings › Dictation › Live words shows the last preview status without storing
+any words in the status. For warm keyboard jobs, the shared keyboard
 snapshot carries a separate preview during recording. Warm previews appear
 over the keys even in Into field mode because the app owns the audio.
 The final pass uses the full recording and can revise the preview. Open Hex once after updating to move an existing download to the App Group.
