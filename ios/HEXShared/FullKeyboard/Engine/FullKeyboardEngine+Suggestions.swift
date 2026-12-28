@@ -17,7 +17,16 @@ extension FullKeyboardEngine {
         if layout.language == .khmer {
             stripState.clear(contextPrefix: nil, layoutRevision: layoutRevision, language: autocorrect.language)
             loadKhmerAutocompleteIfNeeded()
-            let next = displayed(swipeSuggestions ?? offeringRevert(khmerSuggestionChoices()))
+            let next: [KeyboardSuggestion]
+            if let swipeSuggestions {
+                next = displayed(swipeSuggestions)
+            } else {
+                // System text replacements take precedence over Khmer dictionary choices.
+                let usual = autocorrect.suggestions(
+                    beforeInput: stripBefore, field: field, autocorrectionType: target.autocorrectionType
+                )
+                next = displayed(offeringRevert(usual.isEmpty ? khmerSuggestionChoices() : usual))
+            }
             khmerStripCaret = next.isEmpty ? nil : khmerPredictionCaret(before: typingContext)
             publishSuggestions(next)
             if keycapsChanged { onChange?() }

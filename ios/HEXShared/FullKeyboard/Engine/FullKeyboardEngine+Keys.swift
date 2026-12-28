@@ -154,7 +154,7 @@ extension FullKeyboardEngine {
 
     private var khmerAdaptiveSignKey: String { layout.letters == .khmerism ? "៉" : "៊" }
 
-    private var showsKhmerismCoengLayer: Bool {
+    var showsKhmerismCoengLayer: Bool {
         layout.letters == .khmerism && isAfterKhmerCoeng && layout.layer == .letters
     }
 
