@@ -50,7 +50,17 @@ private final class TinyASRHandle {
         pointer = loaded
     }
 
-    deinit { hex_asr_free(pointer) }
+    var stream: OpaquePointer?
+
+    func endStream() {
+        if let stream { hex_asr_stream_free(stream) }
+        stream = nil
+    }
+
+    deinit {
+        endStream()
+        hex_asr_free(pointer)
+    }
 }
 
 enum TinyASRError: HexDescribedError, NoSpeechError {
@@ -78,12 +88,24 @@ actor TinyASRTranscriber {
 
     func load() throws {
         try Task.checkCancellation()
-        model = try TinyASRHandle(directory: directory)
+        if model == nil { model = try TinyASRHandle(directory: directory) }
         try Task.checkCancellation()
+    }
+
+    func preview(_ samples: [Float]) throws -> String {
+        try load()
+        guard let model, !samples.isEmpty else { throw TinyASRError.notPrepared }
+        if model.stream == nil { model.stream = hex_asr_stream_new(model.pointer) }
+        guard let stream = model.stream,
+              let result = hex_asr_stream_push(stream, samples, samples.count)
+        else { throw TinyASRError.notPrepared }
+        defer { hex_asr_text_free(result) }
+        return String(cString: result)
     }
 
     func transcribe(_ audioURL: URL) async throws -> String {
         guard let model else { throw TinyASRError.notPrepared }
+        model.endStream()
         lastTranscriptLanguage = nil
         let samples = try StreamingAudioResampler.loadMono16kHz(from: audioURL)
         try Task.checkCancellation()
@@ -97,6 +119,78 @@ actor TinyASRTranscriber {
         guard !text.isEmpty else { throw TinyASRError.emptyTranscript }
         lastTranscriptLanguage = detected == 1 ? "km-KH" : "en-US"
         return text
+    }
+}
+
+/// One preview per capture. Only one push can be running. The WAV writer
+/// remains independent if a slow preview has to give up.
+@MainActor
+final class TinyASRLiveSource: LiveTranscriptSource {
+    let transcriber: TinyASRTranscriber
+    var onUpdate: ((LiveTranscript) -> Void)?
+    var onFailure: ((String) -> Void)?
+    private let resampler: StreamingAudioResampler
+    private var pending: [Float] = []
+    private var reading: Task<Void, Never>?
+    private var stopped = false
+    private var shown = ""
+
+    init?(sampleRate: Double, transcriber: TinyASRTranscriber) {
+        guard let resampler = try? StreamingAudioResampler(inputSampleRate: sampleRate) else { return nil }
+        self.resampler = resampler
+        self.transcriber = transcriber
+    }
+
+    func append(_ pcm: Data) {
+        guard !stopped, !pcm.isEmpty else { return }
+        do {
+            try resampler.append(pcm16: pcm) { chunk in
+                pending.append(contentsOf: chunk.lazy.map { Float($0) / 32_768 })
+            }
+        } catch {
+            fail("TinyASR resampling failed")
+            return
+        }
+        guard pending.count <= 4 * 16_000 else {
+            fail("TinyASR preview fell behind")
+            return
+        }
+        pushIfReady()
+    }
+
+    private func pushIfReady() {
+        guard !stopped, reading == nil, pending.count >= 1_600 else { return }
+        let samples = pending
+        pending = []
+        reading = Task { [weak self, transcriber] in
+            do {
+                let text = try await transcriber.preview(samples)
+                guard let self, !self.stopped else { return }
+                self.reading = nil
+                if !text.isEmpty, text != self.shown {
+                    self.shown = text
+                    self.onUpdate?(ParakeetLiveWords.transcript(text))
+                }
+                self.pushIfReady()
+            } catch {
+                self?.fail("TinyASR preview unavailable")
+            }
+        }
+    }
+
+    private func fail(_ message: String) {
+        let failure = onFailure
+        stop()
+        failure?(message)
+    }
+
+    func stop() {
+        stopped = true
+        reading?.cancel()
+        reading = nil
+        pending = []
+        onUpdate = nil
+        onFailure = nil
     }
 }
 #endif

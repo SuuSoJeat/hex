@@ -13,7 +13,7 @@ import Speech
 final class KeyboardLiveDictation {
     private let text: LiveDictationText
     private let sampleRate: Double
-    private var source: LiveTranscriptSource?
+    private(set) var source: LiveTranscriptSource?
     /// Audio from before the source exists (the language's lookup), replayed into it.
     private var held: [Data] = []
     private var heldBytes = 0
@@ -55,9 +55,6 @@ final class KeyboardLiveDictation {
         let settings = LiveDictationSettings()
         // Words an earlier keyboard left are another dictation's: never replaced by this one's.
         if settings.leftover != nil { settings.leftover = nil }
-        #if canImport(HexTinyASR)
-        if LanguageSettings().tinyASRCandidate != nil { return nil }
-        #endif
         guard settings.wantsLiveWords else { return nil }
         let available = os_proc_available_memory()
         guard available == 0 || available >= headroomNeeded else {
@@ -113,6 +110,18 @@ final class KeyboardLiveDictation {
             return
         }
         let rate = sampleRate
+        #if canImport(HexTinyASR)
+        if let tiny = LanguageSettings().tinyASRCandidate {
+            guard let source = TinyASRLiveSource(sampleRate: rate, transcriber: tiny) else {
+                giveUp("TinyASR audio format")
+                return
+            }
+            KeyboardParakeet.shared.releaseForOtherModel()
+            KeyboardCohereNano.shared.releaseIfUnused()
+            attach(source)
+            return
+        }
+        #endif
         // Labs › Live words from the speech model: the model that writes the text reads the
         // words too, when it's loaded for this dictation. Apple's recogniser otherwise.
         if KeyboardParakeet.shared.readsLiveWords,

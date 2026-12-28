@@ -65,6 +65,41 @@ final class TinyASRTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testLiveBilingualWordsBeforeStopAndFinalReuse() async throws {
+        guard let path = ProcessInfo.processInfo.environment["HEX_TINYASR_DIR"],
+              let khmer = ProcessInfo.processInfo.environment["HEX_TINYASR_KHMER_WAV"] else {
+            throw XCTSkip("Supply TinyASR files and Khmer recording.")
+        }
+        let english = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "term-hex-1", withExtension: "wav"))
+        let model = try XCTUnwrap(TinyASRTranscriber(language: nil, directory: URL(filePath: path)))
+        let live = try XCTUnwrap(TinyASRLiveSource(sampleRate: 48_000, transcriber: model))
+        var updates = [String]()
+        live.onUpdate = { updates.append($0.text) }
+        live.onFailure = { XCTFail($0) }
+        let en = try StreamingAudioResampler.loadMono16kHz(from: english)
+        let km = try StreamingAudioResampler.loadMono16kHz(from: URL(filePath: khmer))
+        let audio = en + km + en
+        for start in stride(from: 0, to: audio.count, by: 1600) {
+            let chunk = audio[start..<min(start + 1600, audio.count)].flatMap {
+                Array(repeating: Int16(clamping: Int($0 * 32768)), count: 3)
+            }
+            live.append(chunk.withUnsafeBytes { Data($0) })
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertGreaterThan(updates.count, 3)
+        XCTAssertTrue(updates.contains { $0.localizedCaseInsensitiveContains("dictate") })
+        XCTAssertTrue(updates.contains {
+            $0.unicodeScalars.contains { (0x1780...0x17ff).contains($0.value) }
+                && $0.localizedCaseInsensitiveContains("dictate")
+        })
+        live.stop()
+        let count = updates.count
+        let final = try await model.transcribe(english)
+        XCTAssertTrue(final.localizedCaseInsensitiveContains("dictate"))
+        XCTAssertEqual(updates.count, count)
+    }
+
     private func write(_ samples: [Float], to url: URL) throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
         let frames = AVAudioFrameCount(samples.count)

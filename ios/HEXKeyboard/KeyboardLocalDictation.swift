@@ -1112,6 +1112,7 @@ final class KeyboardLocalDictation {
             stopUnstartedCapture(reason: "stopped before audio arrived")
             return
         }
+        let preview = sink.live?.source
         sink.stopLive()
         endCaptureOwnership()
         releaseAudioSession()
@@ -1168,7 +1169,7 @@ final class KeyboardLocalDictation {
             defer { Self.transcribingJobs.remove(job.id) }
             let started = Date()
             do {
-                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds)
+                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds, preview: preview)
                 // A recording left for the next keyboard stays until its text is held.
                 if !job.interrupted { try? FileManager.default.removeItem(at: url) }
                 let locale = language.identifier
