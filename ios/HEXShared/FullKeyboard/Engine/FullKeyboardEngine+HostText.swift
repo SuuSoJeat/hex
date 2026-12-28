@@ -105,8 +105,19 @@ extension FullKeyboardEngine {
         var sawHasText: Bool
         /// Whether `textDidChange` already observed the caught-up `expected` text.
         var sawExpected = false
+        /// What the field read before edits that rewrote letters mid-word, while the host may not
+        /// have them yet: it can still report any of these, or one part deleted.
+        var earlier: [String] = []
         /// Whether `didEdit()` has already refreshed auto-capitalization and suggestions for `expected`.
         var refreshedSuggestions = false
+
+        /// Whether `text` is one of `earlier`, or one of them with some of what an edit takes
+        /// back gone already.
+        func isEarlier(_ text: String) -> Bool {
+            earlier.contains { old in
+                old.hasPrefix(text) && text.count >= zip(old, expected).prefix { $0 == $1 }.count
+            }
+        }
     }
 
     /// Runs a single- or multi-step `target` mutation while fencing synchronous re-entrant
@@ -135,7 +146,7 @@ extension FullKeyboardEngine {
         }
         guard let reported = textBefore else { return !shadow.expected.isEmpty }
         if reported == shadow.expected { return false }
-        if reported == shadow.reported { return true }
+        if reported == shadow.reported || shadow.isEarlier(reported) { return true }
         if layout.language == .khmer, shadow.expected.utf16.count >= (shadow.reported?.utf16.count ?? 0) {
             return reported.utf16.count >= (shadow.reported?.utf16.count ?? 0)
                 && shadow.expected.utf16.starts(with: reported.utf16)
@@ -192,7 +203,10 @@ extension FullKeyboardEngine {
     }
 
     /// Records what Hex's own insert of `inserted` after `before` leaves before the cursor.
-    func rememberTypingContext(before: String?, inserted: String) {
+    /// `replacing`: the text before the cursor until now, where the edit takes some of it back
+    /// mid-word (`typeLiveEdit`).
+    func rememberTypingContext(before: String?, inserted: String, replacing: String? = nil) {
+        let earlier = (hostIsBehind ? hostShadow?.earlier ?? [] : []) + (replacing.map { [$0] } ?? [])
         clearKhmerSmartRun()
         let plainInserted = SmartPunctuation.plain(inserted)
         let expected = (before ?? "") + plainInserted
@@ -210,7 +224,8 @@ extension FullKeyboardEngine {
             after: target.documentContextAfterInput,
             document: target.documentIdentifier,
             until: clock() + Self.typingContextLifetime,
-            sawHasText: false
+            sawHasText: false,
+            earlier: earlier.suffix(8)
         )
     }
 
