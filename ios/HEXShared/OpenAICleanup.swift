@@ -62,7 +62,52 @@ nonisolated struct OpenAICleanup: Equatable, Sendable {
     static let presetKey = "openAI.cleanup.preset"
     static let customKey = "openAI.cleanup.custom"
     static let statusKey = "openAI.cleanup.status"
-    static let defaultModel = "gpt-4.1-mini"
+    enum Model: String, CaseIterable, Sendable {
+        case latest = "gpt-luna-latest"
+        case luna = "gpt-6-luna"
+        case terra = "gpt-6.1-terra"
+        case sol = "gpt-6.2-sol"
+        case astra = "gpt-6.3-astra"
+
+        var title: String {
+            switch self {
+            case .latest: "Latest Luna"
+            case .luna: "GPT-6 Luna"
+            case .terra: "GPT-6.1 Terra"
+            case .sol: "GPT-6.2 Sol"
+            case .astra: "GPT-6.3 Astra"
+            }
+        }
+    }
+
+    static let defaultModel = Model.latest.rawValue
+    static let cachedLuna = "openAI.cleanup.cachedLuna"
+    static let checkedLuna = "openAI.cleanup.checkedLuna"
+
+    // Resolve our local Latest Luna choice against direct OpenAI model IDs.
+    private static func latestLuna(key: String, defaults: UserDefaults?,
+                                   send: (URLRequest) async throws -> (Data, URLResponse)) async -> String {
+        let cached = defaults?.string(forKey: cachedLuna) ?? Model.luna.rawValue
+        let now = Date().timeIntervalSince1970
+        if let last = defaults?.double(forKey: checkedLuna), (0..<86400).contains(now - last) {
+            return cached
+        }
+        var lookup = URLRequest(url: URL(string: "https://api.openai.com/v1/models")!, timeoutInterval: 3)
+        lookup.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        struct Catalog: Decodable {
+            struct Entry: Decodable { let id: String }
+            let data: [Entry]
+        }
+        guard let (data, response) = try? await send(lookup),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let catalog = try? JSONDecoder().decode(Catalog.self, from: data) else { return cached }
+        let newest = catalog.data.map(\.id).filter {
+            $0.range(of: #"^gpt-[0-9]+(\.[0-9]+)*-luna$"#, options: .regularExpression) != nil
+        }.max { $0.compare($1, options: .numeric) == .orderedAscending } ?? Model.luna.rawValue
+        defaults?.set(newest, forKey: cachedLuna)
+        defaults?.set(now, forKey: checkedLuna)
+        return newest
+    }
     let model: String
     let prompt: String
 
@@ -119,7 +164,13 @@ nonisolated struct OpenAICleanup: Equatable, Sendable {
         guard let key = credential(), !key.isEmpty else { return nil }
         do {
             status = "Local fallback · Couldn’t reach OpenAI"
-            let (data, response) = try await send(request(text, key: key))
+            var selected = self
+            if model == Model.latest.rawValue {
+                let id = await Self.latestLuna(key: key, defaults: defaults, send: send)
+                guard !Task.isCancelled, self == Self.current(defaults), credential() == key else { return nil }
+                selected = Self(model: id, prompt: prompt)
+            }
+            let (data, response) = try await send(selected.request(text, key: key))
             guard !Task.isCancelled, self == Self.current(defaults) else { return nil }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 else {

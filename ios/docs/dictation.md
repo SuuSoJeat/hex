@@ -11,7 +11,10 @@ capture, audio and the Action Button. The keyboard's own keys are in
 
 Settings › Labs › OpenAI cleanup is off by default. Save your own OpenAI API
 key, choose Refined, Professional, Natural, Casual or Custom, and enable the
-switch. The default model is GPT-4.1 mini. The model field accepts a model ID
+switch. Latest Luna (default) checks the key’s model list during cleanup and caches the
+highest numbered stable Luna for a day. If lookup fails, it uses the previous
+selection or GPT-6 Luna. You can also pin GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol,
+or GPT-6.3 Astra. The model field accepts a model ID
 compatible with the Responses API. API usage is billed to your account.
 
 The app and keyboard read the key from the shared, device-only Keychain.
