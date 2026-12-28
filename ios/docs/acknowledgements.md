@@ -4,6 +4,9 @@ Part of [Hex for iPhone](../README.md).
 
 The app shows these under Settings › Acknowledgements (`HEXMobile/AcknowledgementsView.swift`).
 
+- **TinyASR** (optional local builds). [Telegram Messenger's English–Khmer model](https://huggingface.co/TelegramMessenger/TinyASR)
+  is GPL-3.0. The [TinyASR runtime](https://github.com/dkaraush/tinyasr)
+  is GPL-3.0-or-later and [Silero VAD](https://github.com/snakers4/silero-vad) is MIT.
 - **Google Books Ngram data:** English, Spanish, German, French and Italian keyboard
   word and word-pair frequencies (.hextm), English, German, French and Italian capitalization
   shares (.names/.capitals), and French and Italian validity lists (.valid) come from Google

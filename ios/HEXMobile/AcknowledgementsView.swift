@@ -312,7 +312,15 @@ struct AcknowledgementsView: View {
 
     /// The entries the app shows: Polish's once the keyboard bundles its model (`pl.hextm`).
     static var shown: [Entry] {
-        entries + (keyboardBundles("pl.hextm") ? polishEntries : [])
+        var result = entries + (keyboardBundles("pl.hextm") ? polishEntries : [])
+        #if canImport(HexTinyASR)
+        result.append(Entry(title: "TinyASR", body: """
+            Telegram Messenger English–Khmer model (GPL-3.0), huggingface.co/TelegramMessenger/TinyASR. \
+            TinyASR runtime (GPL-3.0-or-later), github.com/dkaraush/tinyasr. \
+            Silero VAD (MIT), github.com/snakers4/silero-vad.
+            """))
+        #endif
+        return result
     }
 
     private static func keyboardBundles(_ file: String) -> Bool {

@@ -8,7 +8,24 @@ import UIKit
 struct DictationLanguageRow: View {
     @Bindable var dictation: DictationController
     @Environment(\.scenePhase) private var scenePhase
-    @State private var options: [SpeechLanguageOption] = []
+    @State private var systemOptions: [SpeechLanguageOption] = []
+    private var options: [SpeechLanguageOption] {
+        #if canImport(HexTinyASR)
+        if TinyASRDownload.shared.active, !systemOptions.contains(where: { $0.id == "km-KH" }) {
+            return systemOptions + [.init(id: "km-KH", name: SpeechLanguagePicker.displayName(for: "km-KH"))]
+        }
+        #endif
+        return systemOptions
+    }
+
+    private var automaticDetail: String? {
+        #if canImport(HexTinyASR)
+        if TinyASRDownload.shared.active, followsKeyboard == nil {
+            return String(localized: "Khmer and English")
+        }
+        #endif
+        return followsKeyboard ?? automaticName
+    }
     @State private var automaticName: String?
     /// While Automatic follows the space bar, the line naming each keyboard language's
     /// dictation language ("Follows keyboard: English (US) · Spanish (US)").
@@ -27,7 +44,7 @@ struct DictationLanguageRow: View {
                         .font(.body)
                         .foregroundStyle(HexTheme.textBase)
                         .settingsRowTitle()
-                    if dictation.dictationLanguage == nil, let detail = followsKeyboard ?? automaticName {
+                    if dictation.dictationLanguage == nil, let detail = automaticDetail {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(HexTheme.textMuted)
@@ -110,13 +127,13 @@ struct DictationLanguageRow: View {
         guard #available(iOS 26.0, *) else {
             // Apple's on-device recognizer (OnDeviceSpeechTranscriber); the keyboard's quick
             // switch is iOS 26's.
-            options = OnDeviceSpeechLanguages.options()
+            systemOptions = OnDeviceSpeechLanguages.options()
             listsOnDeviceLanguages = true
             refreshLanguageChoices()
             automaticName = OnDeviceSpeechLanguages.automatic().map { name(for: $0) }
             return
         }
-        options = await AppleSpeechLanguages.options()
+        systemOptions = await AppleSpeechLanguages.options()
         refreshLanguageChoices()
         automaticName = await AppleSpeechLanguages.automatic().map { name(for: $0.identifier) }
     }
