@@ -325,7 +325,12 @@ struct ContentView: View {
 
             stageBar
 
-            if hasTranscript {
+            if dictation.isRecording && !dictation.liveWords.isEmpty {
+                Text(dictation.liveWords)
+                    .lineLimit(5)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if hasTranscript {
                 transcriptCard
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
@@ -694,6 +699,9 @@ struct ContentView: View {
 
     private var transcriptCard: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !dictation.transcriptProcessing.isEmpty {
+                Text(dictation.transcriptProcessing).font(.caption).foregroundStyle(HexTheme.textMuted)
+            }
             Text(dictation.transcript)
                 .font(.body)
                 .lineSpacing(3)

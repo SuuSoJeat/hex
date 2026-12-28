@@ -56,6 +56,12 @@ final class KeyboardLiveDictation {
         // Words an earlier keyboard left are another dictation's: never replaced by this one's.
         if settings.leftover != nil { settings.leftover = nil }
         guard settings.wantsLiveWords else { return nil }
+        #if canImport(HexTinyASR)
+        if LanguageSettings().tinyASRCandidate != nil {
+            KeyboardParakeet.shared.releaseForOtherModel()
+            KeyboardCohereNano.shared.releaseIfUnused()
+        }
+        #endif
         let available = os_proc_available_memory()
         guard available == 0 || available >= headroomNeeded else {
             KeyboardProbeLog.shared.write("live: skipped, short of memory \(KeyboardProbeLog.memory())")
@@ -116,8 +122,6 @@ final class KeyboardLiveDictation {
                 giveUp("TinyASR audio format")
                 return
             }
-            KeyboardParakeet.shared.releaseForOtherModel()
-            KeyboardCohereNano.shared.releaseIfUnused()
             attach(source)
             return
         }

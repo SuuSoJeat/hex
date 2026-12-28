@@ -500,6 +500,7 @@ struct KeyboardSurfaceView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: KeyboardViewModel
+    @State private var liveLine = ""
     /// The keyboard extension sets this so its process never builds the Metal
     /// scope before a stage needs it. The app's docked keyboard preview keeps
     /// the live scope mounted at rest.
@@ -548,7 +549,15 @@ struct KeyboardSurfaceView: View {
             ZStack {
                 VStack(spacing: 8) {
                     primaryStage
-                    utilityRow
+                    if isStageActive && !liveLine.isEmpty {
+                        Text(liveLine)
+                            .foregroundStyle(palette.textBase)
+                            .lineLimit(2)
+                            .truncationMode(.head)
+                            .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42, alignment: .leading)
+                    } else {
+                        utilityRow
+                    }
                 }
                 .opacity(showsMore ? 0 : 1)
                 .allowsHitTesting(!showsMore)
@@ -559,6 +568,9 @@ struct KeyboardSurfaceView: View {
                 }
             }
             .padding(.horizontal, TopBarMetrics.sideInset)
+        }
+        .onReceive(model.liveText.$transcript) { transcript in
+            liveLine = model.liveText.showsPreview ? transcript?.text ?? "" : ""
         }
         .onChange(of: model.activeTray) { _, _ in
             removeTookPress = false

@@ -7,6 +7,8 @@ final class KeyboardViewController: UIInputViewController {
     private let bridge = KeyboardBridge()
     let viewModel = KeyboardViewModel()
     private let localDictation = KeyboardLocalDictation()
+    private weak var processingLabel: UILabel?
+    private var warmPreviewJob: String?
     private var pollTimer: Timer?
     private var coldStartJobID = UUID().uuidString
     private var lastURLRefreshBucket: Int = 0
@@ -1045,6 +1047,22 @@ final class KeyboardViewController: UIInputViewController {
             eligible: isShown && !isRetired && viewModel.pendingCommand?.kind != .stop
                 && viewModel.pendingCommand?.kind != .cancel, now: now)
         let snap = localSnapshot ?? appSnapshot
+        if localSnapshot != nil {
+            warmPreviewJob = nil
+        } else if isShown, appSnapshot.isAvailable(at: now), appSnapshot.state == .recording,
+                  let job = appSnapshot.jobID, let words = appSnapshot.preview,
+                  LiveDictationSettings().wantsLiveWords {
+            // The app owns the recording. Keep tentative text out of the field
+            // because the keyboard cannot restart the app's capture on Send.
+            if warmPreviewJob != job {
+                warmPreviewJob = job
+                viewModel.liveText.begin(showsPreview: true, typesIntoField: false)
+            }
+            viewModel.liveText.update(LiveTranscript(settled: words))
+        } else if warmPreviewJob != nil && (appSnapshot.state != .transcribing || !appSnapshot.isAvailable(at: now)) {
+            warmPreviewJob = nil
+            viewModel.liveText.end()
+        }
         if let timeline = warmStartTimeline, timeline.observe(snap, now: now) { warmStartTimeline = nil }
         var insertedResult = false
 
@@ -1089,6 +1107,31 @@ final class KeyboardViewController: UIInputViewController {
         schedulePoll(force: false)
     }
 
+    private func showProcessing(_ summary: String) {
+        processingLabel?.removeFromSuperview()
+        let label = UILabel()
+        label.text = summary
+        label.textAlignment = .center
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.adjustsFontSizeToFitWidth = true
+        label.backgroundColor = .secondarySystemBackground
+        label.layer.cornerRadius = 12
+        label.clipsToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+            label.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.74),
+            label.heightAnchor.constraint(equalToConstant: 30)
+        ])
+        processingLabel = label
+        UIAccessibility.post(notification: .announcement, argument: summary)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak label] in
+            label?.removeFromSuperview()
+        }
+    }
+
     // MARK: - Delivering dictations
 
     /// The field the keyboard is in, when UIKit names it.
@@ -1110,6 +1153,11 @@ final class KeyboardViewController: UIInputViewController {
             translationFailure: snap.translationFailure,
             source: source
         )
+        if let defaults = KeyboardBridge.sharedDefaults,
+           defaults.string(forKey: OpenAICleanup.resultIDKey) == resultID,
+           let summary = defaults.string(forKey: OpenAICleanup.lastResultKey) {
+            showProcessing(summary)
+        }
         if source == "keyboard" {
             localDictation.markDelivered(resultID: resultID)
             KeyboardSelfDictation().clearHandedToHex()

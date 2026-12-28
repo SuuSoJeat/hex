@@ -2,6 +2,17 @@ import XCTest
 @testable import HEX
 
 final class OpenAICleanupTests: XCTestCase {
+    @MainActor
+    func testProcessingLabels() async {
+        let local = DictationPipeline(style: .casual, language: "en-US")
+        let result = await local.run("Hello.")
+        XCTAssertEqual(result.processing, "On device · " + DictationStyle.casual.label)
+        var exact = DictationPipeline(style: .verbatim, language: "en-US")
+        exact.openAI = OpenAICleanup(model: "fixture", prompt: "test")
+        let skipped = await exact.run("Hello.")
+        XCTAssertEqual(skipped.processing, "Verbatim · No cleanup")
+    }
+
     func testModelSelectionAndExistingOverrides() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

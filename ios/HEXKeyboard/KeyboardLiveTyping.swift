@@ -61,8 +61,9 @@ final class KeyboardLiveTyping {
         if typing == nil {
             guard text.typesIntoField, dictation != text.dictation, !transcript.isEmpty else { return }
             dictation = text.dictation
-            guard mayType() else { return }
+            guard mayType() else { text.fallBackToPreview(); return }
             guard let started = LiveFieldTyping(target: target) else {
+                text.fallBackToPreview()
                 KeyboardProbeLog.shared.write("live: not typing in this field")
                 return
             }
@@ -72,6 +73,7 @@ final class KeyboardLiveTyping {
         heard = transcript.text
         typing.show(transcript.text)
         if typing.stopped {
+            text.fallBackToPreview()
             KeyboardProbeLog.shared.write("live: the field changed, stopped typing")
         }
         didEdit()

@@ -107,6 +107,11 @@ final class LiveDictationText: ObservableObject {
         transcript = LiveTranscript()
     }
 
+    func fallBackToPreview() {
+        showsPreview = true
+        typesIntoField = false
+    }
+
     func update(_ next: LiveTranscript) {
         guard transcript != nil, next != transcript else { return }
         transcript = next

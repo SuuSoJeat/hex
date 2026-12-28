@@ -61,6 +61,18 @@ nonisolated struct OpenAICleanup: Equatable, Sendable {
     static let modelKey = "openAI.cleanup.model"
     static let presetKey = "openAI.cleanup.preset"
     static let customKey = "openAI.cleanup.custom"
+    static let lastResultKey = "openAI.cleanup.lastResult"
+    static let resultIDKey = "openAI.cleanup.resultID"
+
+    static func record(_ summary: String, id: String) {
+        KeyboardBridge.sharedDefaults?.set(summary, forKey: lastResultKey)
+        KeyboardBridge.sharedDefaults?.set(id, forKey: resultIDKey)
+    }
+
+    var styleName: String {
+        Preset.allCases.first { $0 != .custom && $0.prompt == prompt }?.rawValue ?? "Custom"
+    }
+
     static let statusKey = "openAI.cleanup.status"
     enum Model: String, CaseIterable, Sendable {
         case latest = "gpt-luna-latest"
@@ -181,7 +193,7 @@ nonisolated struct OpenAICleanup: Equatable, Sendable {
                 status = "Local fallback · No complete response"
                 return nil
             }
-            status = "Last cleanup succeeded"
+            status = "OpenAI · \(selected.model) · \(styleName)"
             return result
         } catch { return nil }
     }

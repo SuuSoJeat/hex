@@ -122,6 +122,9 @@ final class DictationController {
 
     var isModelReady = false
     var transcript = ""
+    var transcriptProcessing = ""
+    var liveWords = ""
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored var audioLevel: Float = 0
     @ObservationIgnored var loudnessDB: Float = -120
     @ObservationIgnored private var rawRecordingDuration: TimeInterval = 0
@@ -822,6 +825,9 @@ final class DictationController {
                 let formatted = SignatureSettings().signed(stages.formatted)
                 self.recordingDuration = 0
                 self.transcript = formatted
+                self.transcriptProcessing = stages.processing
+                let resultID = UUID().uuidString
+                OpenAICleanup.record(stages.processing, id: resultID)
                 if keyboardJobID == nil && !formatted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     self.keyboardBridge.recordSuccessfulDictation()
                     if ClipboardHistorySettings().isEnabled {
@@ -855,7 +861,7 @@ final class DictationController {
                         )
                         : nil
                     self.keyboardResult = KeyboardResult(
-                        id: UUID().uuidString,
+                        id: resultID,
                         transcript: formatted,
                         // A translation's words can't be compared with what was heard.
                         heard: session.sharesHeard && translated == nil ? stages.heard : nil,
@@ -944,6 +950,25 @@ final class DictationController {
 
     private func startMetering(for generation: UInt64) {
         stopMetering()
+        #if canImport(HexTinyASR)
+        if LiveDictationSettings().wantsLiveWords, let tiny = transcriber as? TinyASRTranscriber,
+           let session = capture.activeSession, !session.copyToPasteboard {
+            let url = session.capture.url
+            previewTask = Task { [weak self] in
+                await tiny.resetPreview()
+                guard let reader = try? TinyASRRecordingPreview(url: url) else { return }
+                while !Task.isCancelled, self?.capture.activeSession?.generation == generation {
+                    guard let samples = try? await reader.nextSamples() else { return }
+                    if !samples.isEmpty, !Task.isCancelled,
+                       let words = try? await tiny.preview(samples), !words.isEmpty,
+                       !Task.isCancelled, self?.capture.activeSession?.generation == generation {
+                        self?.liveWords = words
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
+        }
+        #endif
         meterTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self,
@@ -977,6 +1002,9 @@ final class DictationController {
     }
 
     private func stopMetering() {
+        previewTask?.cancel()
+        previewTask = nil
+        liveWords = ""
         meterTask?.cancel()
         meterTask = nil
     }
@@ -1147,6 +1175,7 @@ final class DictationController {
                 resultID: keyboardResult?.id,
                 resultExpiresAt: keyboardResult?.expiresAt,
                 transcript: keyboardResult?.transcript,
+                preview: state == .recording && jobID != nil && !liveWords.isEmpty ? liveWords : nil,
                 message: displayedMessage?.text,
                 heard: keyboardResult?.heard,
                 stages: keyboardResult?.stages,
