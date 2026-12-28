@@ -14,7 +14,7 @@ struct PrivacySettingsPage: View {
             HStack(spacing: 7) {
                 Image(systemName: "lock.fill")
                     .font(.caption.weight(.medium))
-                Text("Everything stays on this iPhone")
+                Text("Audio stays on this iPhone. Labs › OpenAI cleanup sends transcripts and prompts to OpenAI only when enabled.")
                     .font(.subheadline)
             }
             .foregroundStyle(HexTheme.textMuted)

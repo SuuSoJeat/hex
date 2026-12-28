@@ -7,6 +7,22 @@ dictation language and translation, warm sessions and live dictation,
 capture, audio and the Action Button. The keyboard's own keys are in
 [keyboard.md](keyboard.md).
 
+## OpenAI cleanup
+
+Settings › Labs › OpenAI cleanup is off by default. Save your own OpenAI API
+key, choose Refined, Professional, Natural, Casual or Custom, and enable the
+switch. The default model is GPT-4.1 mini. The model field accepts a model ID
+compatible with the Responses API. API usage is billed to your account.
+
+The app and keyboard read the key from the shared, device-only Keychain.
+After recording stops, Hex sends the locally transcribed and corrected text
+and editing instructions to OpenAI with `store: false`. Audio and live previews
+remain local. The keyboard needs Full Access. Verbatim and recovered keyboard
+recordings skip the request. A successful response replaces the Apple
+Intelligence refinement step before translation, formatting and signatures.
+On failure Hex uses its usual local result. The Labs sheet shows the last
+request status. Remove key also switches the feature off.
+
 ## TinyASR
 
 In a [TinyASR build](build-and-test.md#tinyasr-for-local-iphone-and-apple-silicon-simulator-builds),

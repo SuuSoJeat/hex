@@ -108,6 +108,8 @@ struct ExperimentsSettingsPage: View {
         SettingsSectionHeader(title: "Dictation")
 
         SettingsCard {
+            OpenAICleanupRow()
+            SettingsDivider()
             whileDictatingRow
             SettingsDivider()
 

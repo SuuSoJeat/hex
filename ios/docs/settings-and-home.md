@@ -67,7 +67,7 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   default until you choose, Medium or Strong; choosing one plays a key tick at it), Emoji key,
   Emoji suggestions (Full only; the strip's emoji, with or without the key) and Clear emoji
   history while either is on, which asks first; and a field to try the keyboard in.
-- **Privacy:** "Everything stays on this iPhone", Learn how I type (what it
+- **Privacy:** Audio and optional OpenAI cleanup disclosure, Learn how I type (what it
   learned below the switch), and under **Advanced**, Record typing logs (off
   by default) with its Typing logs viewer while it's on; last, under **Feedback**, what
   Send feedback sends and when (only in a build with a report key).
@@ -166,7 +166,7 @@ A form that sends one report to Bellhop, Anomaly's feedback inbox
 (`POST https://api.blhp.app/v1/feedback`, https://blhp.app/docs/feedback), from Home's
 **Send feedback** row (`metadata.screen` "Home") and the row at the end of Settings ›
 Labs ("Settings › Labs"). Only the app has it: the keyboard target has no
-feedback code or key and still makes no network request.
+feedback code or feedback key. The optional OpenAI cleanup request is separate.
 
 ```ts
 Send feedback (row)
